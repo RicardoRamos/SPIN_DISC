@@ -5,11 +5,15 @@ import {
   Copy,
   Download,
   FileDown,
+  HelpCircle,
+  Lightbulb,
   Plus,
   Printer,
   Trash2,
+  X,
 } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
+import { getContextualSmartTip } from '../data/smartStageTips';
 import { DiscKey, SavedPlaybook, SpinCode } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
 import { exportPlaybookToPdf } from '../utils/exportPlaybookPdf';
@@ -35,6 +39,8 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
 }) => {
   const [copiedScript, setCopiedScript] = useState(false);
   const [exportedPdf, setExportedPdf] = useState(false);
+  const [openTips, setOpenTips] = useState<Partial<Record<SpinCode, boolean>>>({});
+  const [copiedTipKey, setCopiedTipKey] = useState<string | null>(null);
 
   const active =
     playbooks.find((p) => p.id === activePlaybookId) ?? playbooks[0];
@@ -42,9 +48,27 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
   useEffect(() => {
     setCopiedScript(false);
     setExportedPdf(false);
+    setOpenTips({});
+    setCopiedTipKey(null);
   }, [active?.id]);
 
   if (!active) return null;
+
+  const toggleStageTip = (stageCode: SpinCode) => {
+    setOpenTips((prev) => ({ ...prev, [stageCode]: !prev[stageCode] }));
+  };
+
+  const handleCopyTipPhrase = async (key: string, text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedTipKey(key);
+      window.setTimeout(() => {
+        setCopiedTipKey((cur) => (cur === key ? null : cur));
+      }, 1600);
+    } else {
+      onNotify?.('Não foi possível copiar automaticamente neste navegador.');
+    }
+  };
 
   const profile = DISC_PROFILES[active.profile];
   const completedStages = (['S', 'P', 'I', 'N'] as SpinCode[]).filter(
@@ -454,6 +478,18 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
               (q) => !libraryQuestions.includes(q),
             );
             const displayedQuestions = [...libraryQuestions, ...extraAddedQuestions];
+            const isTipOpen = Boolean(openTips[etapa.codigo]);
+            const smartTip = isTipOpen
+              ? getContextualSmartTip({
+                  profileKey: active.profile,
+                  stageCode: etapa.codigo,
+                  clientName: active.clientName,
+                  company: active.company,
+                  selectedQuestionsCount: stageState.selectedQuestions.length,
+                  hasCustomQuestion: stageState.customQuestion.trim().length > 0,
+                })
+              : null;
+            const tipPanelId = `smart-tip-${active.id}-${etapa.codigo}`;
 
             return (
               <section
@@ -488,22 +524,198 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
                     </div>
                   </label>
 
-                  <div className="flex items-center gap-2 font-mono text-xs text-[#525866] dark:text-[#94A3B8] shrink-0">
-                    <span>Intensidade: {etapa.intensidade}</span>
-                    <span className="flex items-center gap-0.5" aria-hidden="true">
-                      {[1, 2, 3].map((lvl) => (
-                        <span
-                          key={lvl}
-                          className={`h-1.5 w-3 rounded-xs ${
-                            lvl <= etapa.nivelNumerico
-                              ? profile.colors.barFill
-                              : 'bg-[#E2E5EC] dark:bg-[#2B313D]'
-                          }`}
-                        />
-                      ))}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 font-mono text-xs text-[#525866] dark:text-[#94A3B8]">
+                      <span>Intensidade: {etapa.intensidade}</span>
+                      <span className="flex items-center gap-0.5" aria-hidden="true">
+                        {[1, 2, 3].map((lvl) => (
+                          <span
+                            key={lvl}
+                            className={`h-1.5 w-3 rounded-xs ${
+                              lvl <= etapa.nivelNumerico
+                                ? profile.colors.barFill
+                                : 'bg-[#E2E5EC] dark:bg-[#2B313D]'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-expanded={isTipOpen}
+                      aria-controls={tipPanelId}
+                      onClick={() => toggleStageTip(etapa.codigo)}
+                      className={`no-print inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        isTipOpen
+                          ? 'border-[#111318] bg-[#111318] text-white dark:border-[#F1F5F9] dark:bg-[#F1F5F9] dark:text-[#111318]'
+                          : 'border-[#D8DCE4] bg-white text-[#111318] hover:bg-[#F4F6FA] dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#E2E8F0] dark:hover:bg-[#232834]'
+                      }`}
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Dicas inteligentes
+                    </button>
                   </div>
                 </div>
+
+                {/* Collapsible Smart Tips Panel tailored to active DISC x SPIN context */}
+                {isTipOpen && smartTip && (
+                  <div
+                    id={tipPanelId}
+                    role="region"
+                    aria-label={`Dicas inteligentes para ${profile.nomeCompleto} na etapa ${etapa.etapa}`}
+                    className="no-print mt-4 rounded-xl border border-[#DCE1EA] bg-[#F7F9FC] p-4 dark:border-[#2B3344] dark:bg-[#1A202C]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Lightbulb className={`h-4 w-4 shrink-0 ${profile.colors.text}`} />
+                        <span className="text-xs font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                          Dicas Inteligentes · Adaptação para {profile.nomeCompleto}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Fechar dicas inteligentes"
+                        onClick={() => toggleStageTip(etapa.codigo)}
+                        className="rounded-md p-1 text-[#64748B] transition-colors hover:bg-black/5 hover:text-[#111318] dark:text-[#94A3B8] dark:hover:bg-white/10 dark:hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {smartTip.alertaContexto && (
+                      <p className="mt-2.5 rounded-lg bg-white px-3 py-2 text-xs leading-relaxed text-[#333842] border border-[#E4E6EC] dark:border-[#2A3140] dark:bg-[#151922] dark:text-[#E2E8F0]">
+                        <strong className={`font-semibold ${profile.colors.text}`}>
+                          Ajuste no roteiro:{' '}
+                        </strong>
+                        {smartTip.alertaContexto}
+                      </p>
+                    )}
+
+                    <div className="mt-3 space-y-3.5 text-xs">
+                      {/* Tone & Cadence */}
+                      <div>
+                        <span className="font-semibold text-[#525866] dark:text-[#94A3B8]">
+                          Tom e cadência recomendados:
+                        </span>{' '}
+                        <span className="leading-relaxed text-[#111318] dark:text-[#E2E8F0]">
+                          {smartTip.tomDeVoz}
+                        </span>
+                      </div>
+
+                      {/* Language Adaptation: Instead of -> Prefer */}
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="rounded-lg bg-white/80 p-3 border border-[#E4E6EC] dark:border-[#2A3140] dark:bg-[#151922]/80">
+                          <div className="font-mono text-[11px] font-medium text-[#B91C1C] dark:text-[#FCA5A5]">
+                            Em vez de dizer
+                          </div>
+                          <p className="mt-1 italic leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                            “{smartTip.trocaDeLinguagem.evitarFrase}”
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col justify-between gap-2 rounded-lg bg-white p-3 border border-[#D8DCE4] dark:border-[#333C4F] dark:bg-[#151922]">
+                          <div>
+                            <div className={`font-mono text-[11px] font-semibold ${profile.colors.text}`}>
+                              Prefira dizer ({profile.letra})
+                            </div>
+                            <p className="mt-1 italic leading-relaxed text-[#111318] dark:text-[#F1F5F9]">
+                              “{smartTip.trocaDeLinguagem.usarFrase}”
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateStageField(etapa.codigo, {
+                                  customQuestion: smartTip.trocaDeLinguagem.usarFrase,
+                                });
+                                onNotify?.(`Frase aplicada na pergunta personalizada da etapa ${etapa.codigo}.`);
+                              }}
+                              className="text-[11px] font-medium text-[#111318] underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:decoration-[#111318] dark:text-[#E2E8F0] dark:hover:text-white"
+                            >
+                              Usar na pergunta personalizada
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyTipPhrase(
+                                  `${etapa.codigo}-usar`,
+                                  smartTip.trocaDeLinguagem.usarFrase,
+                                )
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#525866] transition-colors hover:text-[#111318] dark:text-[#94A3B8] dark:hover:text-white"
+                            >
+                              {copiedTipKey === `${etapa.codigo}-usar` ? (
+                                <>
+                                  <Check className="h-3 w-3 text-[#0E8A58] dark:text-[#34D399]" />
+                                  Copiada
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copiar
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Personalized Stage Transition Bridge */}
+                      <div className="flex flex-col justify-between gap-2 rounded-lg border border-[#E4E6EC] bg-white/80 p-3 dark:border-[#2A3140] dark:bg-[#151922]/80 sm:flex-row sm:items-center">
+                        <div className="space-y-0.5">
+                          <div className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            Ponte sugerida para abrir esta etapa
+                          </div>
+                          <p className="italic leading-relaxed text-[#111318] dark:text-[#E2E8F0]">
+                            “{smartTip.aberturaSugerida}”
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyTipPhrase(
+                              `${etapa.codigo}-abertura`,
+                              smartTip.aberturaSugerida,
+                            )
+                          }
+                          className="inline-flex min-h-[30px] items-center gap-1.5 self-start rounded-md border border-[#D8DCE4] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#313846] dark:bg-[#1B1F28] dark:text-[#E2E8F0] dark:hover:bg-[#232834] whitespace-nowrap shrink-0 sm:self-center"
+                        >
+                          {copiedTipKey === `${etapa.codigo}-abertura` ? (
+                            <>
+                              <Check className="h-3 w-3 text-[#0E8A58] dark:text-[#34D399]" />
+                              Copiada
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copiar ponte
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Keywords (unboxed typographic separators) + Live Cue */}
+                      <div className="flex flex-col gap-1.5 border-t border-[#E4E6EC] pt-2.5 text-xs text-[#525866] dark:border-[#2A3140] dark:text-[#94A3B8]">
+                        <div>
+                          <strong className="font-semibold text-[#111318] dark:text-[#E2E8F0]">
+                            Termos que geram conexão:{' '}
+                          </strong>
+                          <span className="font-mono text-[11.5px] text-[#333842] dark:text-[#CBD5E1]">
+                            {smartTip.palavrasChave.join(' · ')}
+                          </span>
+                        </div>
+                        <div>
+                          <strong className="font-semibold text-[#111318] dark:text-[#E2E8F0]">
+                            Sinal de ajuste ao vivo:{' '}
+                          </strong>
+                          <span>{smartTip.sinalDeAjuste}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Curated Questions Picker */}
                 <div className="mt-5 space-y-2">

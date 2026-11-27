@@ -18,6 +18,21 @@ export interface SpinStageData {
   evitar: string;
 }
 
+export interface SmartStageTip {
+  tomDeVoz: string;
+  aberturaSugerida: string;
+  trocaDeLinguagem: {
+    evitarFrase: string;
+    usarFrase: string;
+  };
+  palavrasChave: string[];
+  sinalDeAjuste: string;
+}
+
+export interface ContextualSmartTip extends SmartStageTip {
+  alertaContexto: string | null;
+}
+
 export interface DiscProfileData {
   key: DiscKey;
   letra: DiscKey;
