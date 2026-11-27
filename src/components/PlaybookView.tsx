@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  FileDown,
   Plus,
   Printer,
   Trash2,
@@ -11,6 +12,7 @@ import {
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
 import { DiscKey, SavedPlaybook, SpinCode } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
+import { exportPlaybookToPdf } from '../utils/exportPlaybookPdf';
 
 interface PlaybookViewProps {
   playbooks: SavedPlaybook[];
@@ -32,12 +34,14 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
   onNotify,
 }) => {
   const [copiedScript, setCopiedScript] = useState(false);
+  const [exportedPdf, setExportedPdf] = useState(false);
 
   const active =
     playbooks.find((p) => p.id === activePlaybookId) ?? playbooks[0];
 
   useEffect(() => {
     setCopiedScript(false);
+    setExportedPdf(false);
   }, [active?.id]);
 
   if (!active) return null;
@@ -169,6 +173,17 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportPdf = () => {
+    try {
+      const filename = exportPlaybookToPdf(active);
+      setExportedPdf(true);
+      onNotify?.(`PDF exportado: ${filename}`);
+      window.setTimeout(() => setExportedPdf(false), 1800);
+    } catch {
+      onNotify?.('Não foi possível gerar o arquivo PDF.');
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -183,6 +198,23 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#111318] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
+          >
+            {exportedPdf ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#34D399] dark:text-[#0E8A58]" />
+                PDF exportado
+              </>
+            ) : (
+              <>
+                <FileDown className="h-3.5 w-3.5" />
+                Exportar PDF
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={handleCopyScript}
