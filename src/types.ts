@@ -47,12 +47,9 @@ export interface DiscProfileData {
 
 export interface DiagnosticOption {
   id: string;
+  profile: DiscKey;
   label: string;
   detail: string;
-  /** X axis: negative = Tarefas (-1), positive = Pessoas (+1) */
-  x: number;
-  /** Y axis: negative = Ativo (-1, top), positive = Reflexivo (+1, bottom) */
-  y: number;
   scores: Record<DiscKey, number>;
 }
 
@@ -61,6 +58,27 @@ export interface DiagnosticQuestion {
   contexto: string;
   pergunta: string;
   opcoes: DiagnosticOption[];
+}
+
+export interface DiagnosticAnalysis {
+  count: number;
+  totalQuestions: number;
+  isComplete: boolean;
+  totals: Record<DiscKey, number>;
+  percentages: Record<DiscKey, number>;
+  primary: DiscKey | null;
+  tiedProfiles: DiscKey[];
+  isTie: boolean;
+  secondaryProfiles: DiscKey[];
+  isPureProfile: boolean;
+  hasOppositeSignals: boolean;
+  marker: { x: number; y: number } | null;
+  axes: {
+    ativoPct: number;
+    reflexivoPct: number;
+    tarefasPct: number;
+    pessoasPct: number;
+  };
 }
 
 export interface PlaybookStageNote {

@@ -148,7 +148,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
             aria-label="Filtrar etapa SPIN para comparação"
             className="inline-grid grid-cols-2 gap-1 rounded-xl bg-[#ECEEF2] p-1 dark:bg-[#181C24] sm:flex sm:items-center"
           >
-            {STAGE_FILTERS.map((stage) => {
+            {STAGE_FILTERS.map((stage, idx) => {
               const active = stage.id === selectedStage;
               return (
                 <button
@@ -157,6 +157,17 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSelectedStage(stage.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      setSelectedStage(STAGE_FILTERS[(idx + 1) % STAGE_FILTERS.length].id);
+                    } else if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      setSelectedStage(
+                        STAGE_FILTERS[(idx + STAGE_FILTERS.length - 1) % STAGE_FILTERS.length].id,
+                      );
+                    }
+                  }}
                   className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-white text-[#111318] shadow-xs dark:bg-[#232834] dark:text-white'
@@ -224,12 +235,24 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-start gap-2.5 border-t border-[#E4E6EC] pt-4 text-sm text-[#7F1D1D] dark:border-[#242933] dark:text-[#FCA5A5]">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p className="text-[#3F1518] dark:text-[#FDE8E8]">
-                    <span className="font-medium text-[#B91C1C] dark:text-[#FCA5A5]">Evitar: </span>
-                    {etapa.evitar}
-                  </p>
+                <div className="space-y-3 border-t border-[#E4E6EC] pt-4 dark:border-[#242933]">
+                  <div className="flex items-start gap-2.5 text-sm text-[#7F1D1D] dark:text-[#FCA5A5]">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <p className="text-[#3F1518] dark:text-[#FDE8E8]">
+                      <span className="font-medium text-[#B91C1C] dark:text-[#FCA5A5]">Evitar: </span>
+                      {etapa.evitar}
+                    </p>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => onInspectProfile(key, currentStageIdx)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#111318] underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:decoration-[#111318] dark:text-[#E2E8F0] dark:hover:text-white whitespace-nowrap"
+                    >
+                      Explorar etapa
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </article>
             );

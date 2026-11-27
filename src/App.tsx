@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
-import { DISC_PROFILES } from './data/discSpinData';
+import { DISC_ORDER, DISC_PROFILES } from './data/discSpinData';
 import { AppView, DiscKey, SavedPlaybook, SpinCode } from './types';
+import { sanitizeDiagnosticAnswers } from './utils/diagnostic';
 import { ExplorerView } from './components/ExplorerView';
 import { MatrixView } from './components/MatrixView';
 import { DiagnosticView } from './components/DiagnosticView';
@@ -9,8 +10,19 @@ import { PlaybookView } from './components/PlaybookView';
 
 const STORAGE_KEY_PLAYBOOKS = 'disc_spin_playbooks_v1';
 const STORAGE_KEY_THEME = 'disc_spin_theme_v1';
+const STORAGE_KEY_DIAGNOSTIC = 'disc_spin_diagnostic_v1';
 
-function createDefaultPlaybook(profile: DiscKey = 'D', index = 1): SavedPlaybook {
+const SPIN_CODES: SpinCode[] = ['S', 'P', 'I', 'N'];
+
+function isValidDiscKey(value: unknown): value is DiscKey {
+  return typeof value === 'string' && DISC_ORDER.includes(value as DiscKey);
+}
+
+function createDefaultPlaybook(
+  profile: DiscKey = 'D',
+  index = 1,
+  contextNote?: string,
+): SavedPlaybook {
   const data = DISC_PROFILES[profile];
   const stages = {} as SavedPlaybook['stages'];
   data.etapas.forEach((et) => {
@@ -18,16 +30,71 @@ function createDefaultPlaybook(profile: DiscKey = 'D', index = 1): SavedPlaybook
       checked: false,
       selectedQuestions: [et.pergunta_exemplo],
       customQuestion: '',
-      notes: '',
+      notes: et.codigo === 'S' && contextNote ? contextNote : '',
     };
   });
 
   return {
     id: `pb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    clientName: index === 1 ? 'Reunião de Descoberta #1' : `Novo Cliente #${index}`,
+    clientName: contextNote
+      ? `Diagnóstico · ${data.nomeCurto} #${index}`
+      : index === 1
+        ? 'Reunião de Descoberta #1'
+        : `Novo Cliente #${index}`,
     company: '',
     profile,
     updatedAt: new Date().toISOString(),
+    stages,
+  };
+}
+
+function sanitizePlaybook(raw: unknown, fallbackIndex: number): SavedPlaybook | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const item = raw as Record<string, unknown>;
+  const profile: DiscKey = isValidDiscKey(item.profile) ? item.profile : 'D';
+  const profileData = DISC_PROFILES[profile];
+  const rawStages =
+    item.stages && typeof item.stages === 'object' && !Array.isArray(item.stages)
+      ? (item.stages as Record<string, unknown>)
+      : {};
+
+  const stages = {} as SavedPlaybook['stages'];
+  SPIN_CODES.forEach((code) => {
+    const etapaMeta = profileData.etapas.find((e) => e.codigo === code);
+    const rawStage =
+      rawStages[code] && typeof rawStages[code] === 'object' && !Array.isArray(rawStages[code])
+        ? (rawStages[code] as Record<string, unknown>)
+        : {};
+
+    const selectedQuestions = Array.isArray(rawStage.selectedQuestions)
+      ? rawStage.selectedQuestions.filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
+      : etapaMeta
+        ? [etapaMeta.pergunta_exemplo]
+        : [];
+
+    stages[code] = {
+      checked: Boolean(rawStage.checked),
+      selectedQuestions,
+      customQuestion: typeof rawStage.customQuestion === 'string' ? rawStage.customQuestion : '',
+      notes: typeof rawStage.notes === 'string' ? rawStage.notes : '',
+    };
+  });
+
+  return {
+    id:
+      typeof item.id === 'string' && item.id.trim().length > 0
+        ? item.id
+        : `pb-recovered-${fallbackIndex}`,
+    clientName:
+      typeof item.clientName === 'string'
+        ? item.clientName
+        : `Reunião de Descoberta #${fallbackIndex}`,
+    company: typeof item.company === 'string' ? item.company : '',
+    profile,
+    updatedAt:
+      typeof item.updatedAt === 'string' && item.updatedAt.trim().length > 0
+        ? item.updatedAt
+        : new Date().toISOString(),
     stages,
   };
 }
@@ -37,14 +104,39 @@ function loadInitialPlaybooks(): SavedPlaybook[] {
     const raw = window.localStorage.getItem(STORAGE_KEY_PLAYBOOKS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        const sanitized = parsed
+          .map((item, idx) => sanitizePlaybook(item, idx + 1))
+          .filter((item): item is SavedPlaybook => item !== null);
+        if (sanitized.length > 0) {
+          return sanitized;
+        }
       }
     }
   } catch {
     // Ignore storage errors
   }
   return [createDefaultPlaybook('D', 1)];
+}
+
+function loadInitialDiagnostic(): {
+  answers: Record<string, string>;
+  preferredTieProfile: DiscKey | null;
+} {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_DIAGNOSTIC);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const answers = sanitizeDiagnosticAnswers(parsed.answers);
+      const preferredTieProfile = isValidDiscKey(parsed.preferredTieProfile)
+        ? parsed.preferredTieProfile
+        : null;
+      return { answers, preferredTieProfile };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return { answers: {}, preferredTieProfile: null };
 }
 
 function loadInitialDark(): boolean {
@@ -74,6 +166,7 @@ export default function App() {
   const [activePlaybookId, setActivePlaybookId] = useState<string>(
     () => playbooks[0]?.id ?? '',
   );
+  const [diagnosticState, setDiagnosticState] = useState(loadInitialDiagnostic);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -94,16 +187,31 @@ export default function App() {
     }
   }, [playbooks]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY_DIAGNOSTIC,
+        JSON.stringify(diagnosticState),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [diagnosticState]);
+
   const showFeedback = (msg: string) => {
     setFeedbackMessage(msg);
     window.setTimeout(() => {
       setFeedbackMessage((cur) => (cur === msg ? null : cur));
-    }, 2400);
+    }, 2600);
   };
 
-  const handleCreatePlaybook = (profileKey?: DiscKey) => {
+  const handleCreatePlaybook = (profileKey?: DiscKey, contextNote?: string) => {
     const targetProfile = profileKey ?? selectedProfile;
-    const nextPb = createDefaultPlaybook(targetProfile, playbooks.length + 1);
+    const nextPb = createDefaultPlaybook(
+      targetProfile,
+      playbooks.length + 1,
+      contextNote,
+    );
     setPlaybooks((prev) => [nextPb, ...prev]);
     setActivePlaybookId(nextPb.id);
     setSelectedProfile(targetProfile);
@@ -111,59 +219,98 @@ export default function App() {
     showFeedback(`Novo roteiro criado para ${DISC_PROFILES[targetProfile].nomeCompleto}.`);
   };
 
+  const handleOpenPlaybookForProfile = (profileKey: DiscKey) => {
+    const matching = playbooks.find((pb) => pb.profile === profileKey);
+    if (matching) {
+      setActivePlaybookId(matching.id);
+      setView('playbook');
+      return;
+    }
+    handleCreatePlaybook(profileKey);
+  };
+
   const handleUpdatePlaybook = (updated: SavedPlaybook) => {
     setPlaybooks((prev) => prev.map((pb) => (pb.id === updated.id ? updated : pb)));
   };
 
   const handleDeletePlaybook = (id: string) => {
-    setPlaybooks((prev) => {
-      const remaining = prev.filter((pb) => pb.id !== id);
-      if (remaining.length === 0) {
-        const fresh = createDefaultPlaybook(selectedProfile, 1);
-        setActivePlaybookId(fresh.id);
-        return [fresh];
-      }
-      if (activePlaybookId === id) {
-        setActivePlaybookId(remaining[0].id);
-      }
-      return remaining;
-    });
+    const remaining = playbooks.filter((pb) => pb.id !== id);
+    if (remaining.length === 0) {
+      const fresh = createDefaultPlaybook(selectedProfile, 1);
+      setPlaybooks([fresh]);
+      setActivePlaybookId(fresh.id);
+      return;
+    }
+
+    setPlaybooks(remaining);
+    if (activePlaybookId === id) {
+      setActivePlaybookId(remaining[0].id);
+    }
   };
 
   const handleAddQuestionToPlaybook = (
-    profileKey: DiscKey,
+    _profileKey: DiscKey,
     stage: SpinCode,
     question: string,
   ) => {
-    setPlaybooks((prev) => {
-      const targetIdx = prev.findIndex((p) => p.id === activePlaybookId);
-      const idx = targetIdx >= 0 ? targetIdx : 0;
-      const target = prev[idx];
-      if (!target) return prev;
+    const targetIdx = playbooks.findIndex((p) => p.id === activePlaybookId);
+    const idx = targetIdx >= 0 ? targetIdx : 0;
+    const target = playbooks[idx];
+    if (!target) return;
 
-      const stageData = target.stages[stage];
-      const alreadyHas = stageData.selectedQuestions.includes(question);
-      const updatedQuestions = alreadyHas
-        ? stageData.selectedQuestions
-        : [...stageData.selectedQuestions, question];
+    const stageData = target.stages[stage];
+    if (stageData.selectedQuestions.includes(question)) {
+      showFeedback(`Esta pergunta já está na etapa ${stage} do roteiro ativo.`);
+      return;
+    }
 
-      const nextList = [...prev];
-      nextList[idx] = {
-        ...target,
-        profile: profileKey,
-        updatedAt: new Date().toISOString(),
-        stages: {
-          ...target.stages,
-          [stage]: {
-            ...stageData,
-            selectedQuestions: updatedQuestions,
-          },
+    const updatedTarget: SavedPlaybook = {
+      ...target,
+      updatedAt: new Date().toISOString(),
+      stages: {
+        ...target.stages,
+        [stage]: {
+          ...stageData,
+          selectedQuestions: [...stageData.selectedQuestions, question],
         },
-      };
-      return nextList;
-    });
+      },
+    };
 
-    showFeedback(`Pergunta adicionada à etapa ${stage} do roteiro ativo.`);
+    setPlaybooks((prev) =>
+      prev.map((pb) => (pb.id === updatedTarget.id ? updatedTarget : pb)),
+    );
+    showFeedback(
+      `Pergunta adicionada à etapa ${stage} de “${target.clientName || 'Roteiro ativo'}”.`,
+    );
+  };
+
+  const handleSelectDiagnosticOption = (questionId: string, optionId: string) => {
+    setDiagnosticState((prev) => {
+      const nextAnswers = { ...prev.answers };
+      if (nextAnswers[questionId] === optionId) {
+        delete nextAnswers[questionId];
+      } else {
+        nextAnswers[questionId] = optionId;
+      }
+      return {
+        answers: nextAnswers,
+        preferredTieProfile: null,
+      };
+    });
+  };
+
+  const handleSelectDiagnosticTieProfile = (profile: DiscKey) => {
+    setDiagnosticState((prev) => ({
+      ...prev,
+      preferredTieProfile: profile,
+    }));
+  };
+
+  const handleResetDiagnostic = () => {
+    setDiagnosticState({
+      answers: {},
+      preferredTieProfile: null,
+    });
   };
 
   const handleInspectFromMatrix = (profile: DiscKey, stageIdx = 0) => {
@@ -263,7 +410,8 @@ export default function App() {
             onSelectStep={setActiveStepIdx}
             isDark={isDark}
             onAddQuestionToPlaybook={handleAddQuestionToPlaybook}
-            onOpenPlaybook={() => setView('playbook')}
+            onOpenPlaybook={handleOpenPlaybookForProfile}
+            onNotify={showFeedback}
           />
         )}
 
@@ -277,8 +425,13 @@ export default function App() {
         {view === 'diagnostic' && (
           <DiagnosticView
             isDark={isDark}
+            answers={diagnosticState.answers}
+            preferredTieProfile={diagnosticState.preferredTieProfile}
+            onSelectOption={handleSelectDiagnosticOption}
+            onSelectTieProfile={handleSelectDiagnosticTieProfile}
+            onReset={handleResetDiagnostic}
             onApplyProfileToExplorer={handleApplyFromDiagnostic}
-            onCreatePlaybookForProfile={(p) => handleCreatePlaybook(p)}
+            onCreatePlaybookForProfile={(p, note) => handleCreatePlaybook(p, note)}
           />
         )}
 
@@ -290,6 +443,7 @@ export default function App() {
             onCreatePlaybook={handleCreatePlaybook}
             onUpdatePlaybook={handleUpdatePlaybook}
             onDeletePlaybook={handleDeletePlaybook}
+            onNotify={showFeedback}
           />
         )}
       </main>

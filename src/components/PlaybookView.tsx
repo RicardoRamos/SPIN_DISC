@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
 import { DiscKey, SavedPlaybook, SpinCode } from '../types';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface PlaybookViewProps {
   playbooks: SavedPlaybook[];
@@ -18,6 +19,7 @@ interface PlaybookViewProps {
   onCreatePlaybook: (profile?: DiscKey) => void;
   onUpdatePlaybook: (updated: SavedPlaybook) => void;
   onDeletePlaybook: (id: string) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const PlaybookView: React.FC<PlaybookViewProps> = ({
@@ -27,11 +29,16 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
   onCreatePlaybook,
   onUpdatePlaybook,
   onDeletePlaybook,
+  onNotify,
 }) => {
   const [copiedScript, setCopiedScript] = useState(false);
 
   const active =
     playbooks.find((p) => p.id === activePlaybookId) ?? playbooks[0];
+
+  useEffect(() => {
+    setCopiedScript(false);
+  }, [active?.id]);
 
   if (!active) return null;
 
@@ -115,13 +122,14 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
       lines.push(`Objetivo: ${et.objetivo}`);
       lines.push(`Erro a evitar: ${et.evitar}`);
       lines.push(`Perguntas selecionadas:`);
-      if (st.selectedQuestions.length > 0) {
-        st.selectedQuestions.forEach((q) => lines.push(`  - "${q}"`));
+      const combinedQuestions = [
+        ...st.selectedQuestions,
+        ...(st.customQuestion.trim() ? [st.customQuestion.trim()] : []),
+      ];
+      if (combinedQuestions.length > 0) {
+        combinedQuestions.forEach((q) => lines.push(`  - "${q}"`));
       } else {
-        lines.push(`  - "${et.pergunta_exemplo}"`);
-      }
-      if (st.customQuestion.trim()) {
-        lines.push(`  - "${st.customQuestion.trim()}"`);
+        lines.push(`  - (Nenhuma pergunta selecionada)`);
       }
       if (st.notes.trim()) {
         lines.push(`Anotações da reunião: ${st.notes.trim()}`);
@@ -132,12 +140,12 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
   };
 
   const handleCopyScript = async () => {
-    try {
-      await navigator.clipboard.writeText(buildPlainTextScript());
+    const ok = await copyToClipboard(buildPlainTextScript());
+    if (ok) {
       setCopiedScript(true);
       window.setTimeout(() => setCopiedScript(false), 1800);
-    } catch {
-      // Clipboard unavailable
+    } else {
+      onNotify?.('Não foi possível copiar automaticamente neste navegador.');
     }
   };
 
@@ -146,9 +154,13 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const safeName = (active.clientName || 'roteiro-disc-spin')
+    const normalized = (active.clientName || 'roteiro-disc-spin')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
-      .replace(/[^a-z0-9]+/gi, '-');
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const safeName = normalized || 'roteiro-disc-spin';
     link.href = url;
     link.download = `${safeName}-${active.profile}.txt`;
     document.body.appendChild(link);
@@ -406,6 +418,10 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
               etapa.pergunta_exemplo,
               ...etapa.perguntas_extras,
             ];
+            const extraAddedQuestions = stageState.selectedQuestions.filter(
+              (q) => !libraryQuestions.includes(q),
+            );
+            const displayedQuestions = [...libraryQuestions, ...extraAddedQuestions];
 
             return (
               <section
@@ -463,8 +479,9 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
                     Selecione as perguntas para levar à reunião
                   </p>
                   <div className="space-y-2">
-                    {libraryQuestions.map((qText) => {
+                    {displayedQuestions.map((qText) => {
                       const picked = stageState.selectedQuestions.includes(qText);
+                      const isImported = !libraryQuestions.includes(qText);
                       return (
                         <button
                           key={qText}
@@ -486,7 +503,14 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
                           >
                             {picked && <Check className="h-3 w-3" />}
                           </span>
-                          <span className="italic leading-relaxed">“{qText}”</span>
+                          <span className="flex-1 italic leading-relaxed">
+                            “{qText}”
+                            {isImported && (
+                              <span className="ml-2 font-mono text-[11px] not-italic text-[#64748B] dark:text-[#94A3B8]">
+                                · adicionada do explorador
+                              </span>
+                            )}
+                          </span>
                         </button>
                       );
                     })}

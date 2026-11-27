@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
 import { DiscKey, SpinCode } from '../types';
+import { copyToClipboard } from '../utils/clipboard';
 import { DiscQuadrantSvg } from './DiscQuadrantSvg';
 import { SpinFlowSvg } from './SpinFlowSvg';
 
@@ -20,7 +21,8 @@ interface ExplorerViewProps {
   onSelectStep: (idx: number) => void;
   isDark: boolean;
   onAddQuestionToPlaybook: (profile: DiscKey, stage: SpinCode, question: string) => void;
-  onOpenPlaybook: () => void;
+  onOpenPlaybook: (profile: DiscKey) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const ExplorerView: React.FC<ExplorerViewProps> = ({
@@ -31,9 +33,15 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
   isDark,
   onAddQuestionToPlaybook,
   onOpenPlaybook,
+  onNotify,
 }) => {
   const [variationIndex, setVariationIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setVariationIndex(0);
+    setCopied(false);
+  }, [selectedProfile, activeStepIdx]);
 
   const profile = DISC_PROFILES[selectedProfile];
   const etapa = profile.etapas[activeStepIdx] ?? profile.etapas[0];
@@ -52,12 +60,12 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
   };
 
   const handleCopyQuestion = async () => {
-    try {
-      await navigator.clipboard.writeText(currentQuestion);
+    const ok = await copyToClipboard(currentQuestion);
+    if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // Fallback ignored silently if clipboard blocked
+    } else {
+      onNotify?.('Não foi possível copiar automaticamente neste navegador.');
     }
   };
 
@@ -351,7 +359,7 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
               <div className="pt-1">
                 <button
                   type="button"
-                  onClick={onOpenPlaybook}
+                  onClick={() => onOpenPlaybook(selectedProfile)}
                   className="text-xs font-medium text-[#991B1B] underline decoration-[#991B1B]/40 underline-offset-4 transition-colors hover:text-[#7F1D1D] dark:text-[#FCA5A5] dark:decoration-[#FCA5A5]/40 dark:hover:text-white"
                 >
                   Abrir roteiro completo de {profile.nomeCurto} →

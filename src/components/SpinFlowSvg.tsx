@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { DISC_PROFILES } from '../data/discSpinData';
 import { DiscKey } from '../types';
 
@@ -17,6 +17,7 @@ export const SpinFlowSvg: React.FC<SpinFlowSvgProps> = ({
   onSelectStep,
   isDark,
 }) => {
+  const nodeRefs = useRef<Array<SVGGElement | null>>([]);
   const profile = DISC_PROFILES[profileKey];
   const accent = isDark ? profile.colors.hexDark : profile.colors.hexLight;
   const surfaceDefault = isDark ? '#15181E' : '#FFFFFF';
@@ -26,6 +27,11 @@ export const SpinFlowSvg: React.FC<SpinFlowSvgProps> = ({
   const pipEmpty = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.09)';
   const connectorColor = isDark ? '#64748B' : '#94A3B8';
 
+  const focusStep = (nextIdx: number) => {
+    onSelectStep(nextIdx);
+    nodeRefs.current[nextIdx]?.focus();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -34,16 +40,16 @@ export const SpinFlowSvg: React.FC<SpinFlowSvgProps> = ({
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
-      onSelectStep((idx + 1) % 4);
+      focusStep((idx + 1) % 4);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
       e.preventDefault();
-      onSelectStep((idx + 3) % 4);
+      focusStep((idx + 3) % 4);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      onSelectStep(0);
+      focusStep(0);
     } else if (e.key === 'End') {
       e.preventDefault();
-      onSelectStep(3);
+      focusStep(3);
     }
   };
 
@@ -103,6 +109,9 @@ export const SpinFlowSvg: React.FC<SpinFlowSvgProps> = ({
           return (
             <g
               key={etapa.codigo}
+              ref={(el) => {
+                nodeRefs.current[idx] = el;
+              }}
               transform={`translate(${x}, 18)`}
               role="button"
               tabIndex={isActive ? 0 : -1}
