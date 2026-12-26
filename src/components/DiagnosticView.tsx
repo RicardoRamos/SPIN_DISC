@@ -1,5 +1,14 @@
-import React, { useMemo } from 'react';
-import { ArrowRight, RotateCcw, FileText, Scale } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  FileText,
+  RotateCcw,
+  Scale,
+} from 'lucide-react';
 import {
   DIAGNOSTIC_QUESTIONS,
   DISC_ORDER,
@@ -20,6 +29,24 @@ interface DiagnosticViewProps {
   onCreatePlaybookForProfile: (profile: DiscKey, contextNote?: string) => void;
 }
 
+const DIAGNOSTIC_STEPS = [
+  {
+    num: '01',
+    title: 'Observe sinais reais',
+    desc: 'Baseie-se nos primeiros minutos da call, áudios ou e-mails do cliente (velocidade, perguntas e tom), não em suposições sobre o cargo.',
+  },
+  {
+    num: '02',
+    title: 'Marque o que você viu',
+    desc: 'Com 3 sinais já aparece uma leitura parcial; completar os 6 gera alta precisão. Se mudar de ideia, clique novamente na opção para desmarcar.',
+  },
+  {
+    num: '03',
+    title: 'Confirme e leve ao roteiro',
+    desc: 'Verifique o quadrante (e escolha a prioridade se houver empate) e clique em “Criar roteiro” para abrir as perguntas SPIN já calibradas.',
+  },
+];
+
 export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
   isDark,
   answers,
@@ -30,12 +57,26 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
   onApplyProfileToExplorer,
   onCreatePlaybookForProfile,
 }) => {
+  const [showGuide, setShowGuide] = useState(true);
+
   const analysis = useMemo(
     () => evaluateDiagnostic(answers, preferredTieProfile),
     [answers, preferredTieProfile],
   );
 
   const primaryProfile = analysis.primary ? DISC_PROFILES[analysis.primary] : null;
+  const remainingQuestions = analysis.totalQuestions - analysis.count;
+
+  const firstUnansweredQuestion = useMemo(
+    () => DIAGNOSTIC_QUESTIONS.find((q) => !answers[q.id]) ?? null,
+    [answers],
+  );
+
+  const handleScrollToNextPending = () => {
+    if (!firstUnansweredQuestion) return;
+    const el = document.getElementById(`diag-q-${firstUnansweredQuestion.id}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   const secondaryLabel = useMemo(() => {
     if (!analysis.primary) return '';
@@ -64,7 +105,7 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Header */}
       <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -76,10 +117,24 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono text-xs tabular-nums text-[#525866] dark:text-[#94A3B8]">
             {analysis.count} de {analysis.totalQuestions} sinais
           </span>
+          <button
+            type="button"
+            aria-expanded={showGuide}
+            onClick={() => setShowGuide((prev) => !prev)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+          >
+            <Compass className="h-3.5 w-3.5" />
+            Como diagnosticar
+            {showGuide ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
           {analysis.count > 0 && (
             <button
               type="button"
@@ -93,15 +148,70 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
         </div>
       </section>
 
+      {/* Practical 3-Step Guide for an Efficient Diagnosis */}
+      {showGuide && (
+        <section
+          aria-label="Passo a passo para um diagnóstico eficiente"
+          className="rounded-2xl border border-[#E4E6EC] bg-white p-5 dark:border-[#242933] dark:bg-[#15181E]"
+        >
+          <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#111318] dark:text-[#F1F5F9]">
+              Como fazer um diagnóstico eficiente em 3 passos
+            </h2>
+            <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+              Ritmo (Ativo × Reflexivo) · Foco (Tarefas × Pessoas)
+            </span>
+          </div>
+          <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {DIAGNOSTIC_STEPS.map((step) => (
+              <li key={step.num} className="space-y-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                    {step.num}.
+                  </span>
+                  <span className="text-sm font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                    {step.title}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                  {step.desc}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       {/* Progress Bar */}
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E4E6EC] dark:bg-[#242933]">
-        <div
-          className="h-full rounded-full bg-[#111318] dark:bg-[#F1F5F9]"
-          style={{
-            width: `${(analysis.count / analysis.totalQuestions) * 100}%`,
-            transition: 'width 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-          }}
-        />
+      <div className="space-y-2">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E4E6EC] dark:bg-[#242933]">
+          <div
+            className="h-full rounded-full bg-[#111318] dark:bg-[#F1F5F9]"
+            style={{
+              width: `${(analysis.count / analysis.totalQuestions) * 100}%`,
+              transition: 'width 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <span>
+            {analysis.count === 0
+              ? 'Comece pela etapa 01 abaixo marcando o comportamento mais próximo do seu cliente.'
+              : analysis.isComplete
+                ? 'Todas as 6 observações foram preenchidas — resultado pronto para usar na reunião.'
+                : `Faltam ${remainingQuestions} ${remainingQuestions === 1 ? 'sinal' : 'sinais'} para completar o diagnóstico com precisão máxima.`}
+          </span>
+          {!analysis.isComplete && analysis.count > 0 && firstUnansweredQuestion && (
+            <button
+              type="button"
+              onClick={handleScrollToNextPending}
+              className="inline-flex items-center gap-1 font-medium text-[#111318] underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:decoration-[#111318] dark:text-[#E2E8F0] dark:hover:text-white whitespace-nowrap"
+            >
+              Ir para próxima pendente
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Two-Zone Split: Questions (Left) + Live Quadrant & Result (Right) */}
@@ -113,6 +223,7 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
             return (
               <fieldset
                 key={q.id}
+                id={`diag-q-${q.id}`}
                 className="rounded-2xl border border-[#E4E6EC] bg-white p-6 dark:border-[#242933] dark:bg-[#15181E]"
               >
                 <div className="mb-4 flex items-start justify-between gap-3">
@@ -124,7 +235,13 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
                       {q.pergunta}
                     </legend>
                   </div>
-                  <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                  <span
+                    className={`font-mono text-[11px] shrink-0 ${
+                      currentVal
+                        ? 'font-medium text-[#0E8A58] dark:text-[#34D399]'
+                        : 'text-[#64748B] dark:text-[#94A3B8]'
+                    }`}
+                  >
                     {currentVal ? 'Respondida' : 'Pendente'}
                   </span>
                 </div>
@@ -210,9 +327,25 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
             <div className="my-5 h-px w-full bg-[#E4E6EC] dark:bg-[#242933]" />
 
             {analysis.count === 0 || !primaryProfile ? (
-              <p className="text-sm leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
-                Responda às perguntas ao lado para calcular a distribuição DISC e posicionar o cliente nos eixos Ativo/Reflexivo e Tarefas/Pessoas.
-              </p>
+              <div className="space-y-3 text-sm leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                <p>
+                  Cada resposta marcada posiciona o ponto preto no quadrante e calcula automaticamente o perfil dominante do cliente:
+                </p>
+                <ul className="space-y-1.5 text-xs">
+                  <li>
+                    <strong className="font-semibold text-[#111318] dark:text-[#E2E8F0]">
+                      Ativo × Reflexivo:
+                    </strong>{' '}
+                    mede velocidade de fala, ritmo de reunião e rapidez para decidir.
+                  </li>
+                  <li>
+                    <strong className="font-semibold text-[#111318] dark:text-[#E2E8F0]">
+                      Tarefas × Pessoas:
+                    </strong>{' '}
+                    mede se o decisor prioriza metas/dados ou relacionamento/equipe.
+                  </li>
+                </ul>
+              </div>
             ) : (
               <div aria-live="polite" className="space-y-5">
                 {/* Explicit Tie Resolution Notice */}
@@ -334,6 +467,13 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* Next Step Guidance */}
+                <p className="text-xs leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
+                  {analysis.isComplete
+                    ? 'Diagnóstico pronto: clique em “Criar roteiro” para levar este resultado e as perguntas ideais diretamente para a reunião.'
+                    : `Você já pode criar um roteiro com esta leitura parcial ou responder aos ${remainingQuestions} ${remainingQuestions === 1 ? 'sinal restante' : 'sinais restantes'} para aumentar a precisão.`}
+                </p>
 
                 {/* Actions */}
                 <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">

@@ -180,6 +180,7 @@ export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
   // Render Each SPIN Stage
   profile.etapas.forEach((etapa, stageIdx) => {
     const stageState = playbook.stages[etapa.codigo];
+    const customEntries = stageState?.customEntries ?? [];
     const combinedQuestions = [
       ...(stageState?.selectedQuestions ?? []),
       ...(stageState?.customQuestion?.trim() ? [stageState.customQuestion.trim()] : []),
@@ -261,7 +262,7 @@ export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
     doc.text('PERGUNTAS PARA A REUNIÃO', marginX + 6, y);
     y += 4.5;
 
-    if (combinedQuestions.length === 0) {
+    if (combinedQuestions.length === 0 && customEntries.length === 0) {
       doc.setFont('helvetica', 'italic');
       doc.setFontSize(9.2);
       doc.setTextColor(148, 163, 184);
@@ -280,6 +281,60 @@ export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
         doc.setTextColor(17, 19, 24);
         doc.text(qLines, marginX + 10.5, y);
         y += qLines.length * 4.6 + 1.8;
+      });
+    }
+
+    // Custom Q&A Entries registered during preparation/meeting
+    if (customEntries.length > 0) {
+      y += 1.5;
+      ensureSpace(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.setTextColor(100, 116, 139);
+      doc.text('PERGUNTAS E RESPOSTAS REGISTRADAS', marginX + 6, y);
+      y += 4;
+
+      customEntries.forEach((entry) => {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(9.3);
+        const qLines = entry.question.trim()
+          ? doc.splitTextToSize(`P: "${entry.question.trim()}"`, contentWidth - 14)
+          : [];
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        const aLines = entry.answer.trim()
+          ? doc.splitTextToSize(`R: ${entry.answer.trim()}`, contentWidth - 14)
+          : [];
+
+        const entryH =
+          4.5 +
+          qLines.length * 4.4 +
+          (qLines.length > 0 && aLines.length > 0 ? 1.5 : 0) +
+          aLines.length * 4.3 +
+          2.5;
+        ensureSpace(entryH + 2.5);
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.25);
+        doc.roundedRect(marginX + 6, y, contentWidth - 6, entryH, 2, 2, 'FD');
+
+        let ey = y + 5;
+        if (qLines.length > 0) {
+          doc.setFont('helvetica', 'italic');
+          doc.setFontSize(9.3);
+          doc.setTextColor(17, 19, 24);
+          doc.text(qLines, marginX + 9.5, ey);
+          ey += qLines.length * 4.4 + 1.5;
+        }
+        if (aLines.length > 0) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(51, 65, 85);
+          doc.text(aLines, marginX + 9.5, ey);
+        }
+
+        y += entryH + 2.5;
       });
     }
 

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
 import { getContextualSmartTip } from '../data/smartStageTips';
-import { DiscKey, SavedPlaybook, SpinCode } from '../types';
+import { DiscKey, PlaybookQaEntry, SavedPlaybook, SpinCode } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
 import { exportPlaybookToPdf } from '../utils/exportPlaybookPdf';
 
@@ -41,6 +41,7 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
   const [exportedPdf, setExportedPdf] = useState(false);
   const [openTips, setOpenTips] = useState<Partial<Record<SpinCode, boolean>>>({});
   const [copiedTipKey, setCopiedTipKey] = useState<string | null>(null);
+  const [draftAnswers, setDraftAnswers] = useState<Partial<Record<SpinCode, string>>>({});
 
   const active =
     playbooks.find((p) => p.id === activePlaybookId) ?? playbooks[0];
@@ -50,6 +51,7 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
     setExportedPdf(false);
     setOpenTips({});
     setCopiedTipKey(null);
+    setDraftAnswers({});
   }, [active?.id]);
 
   if (!active) return null;
@@ -129,6 +131,51 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
     });
   };
 
+  const handleAddCustomQaEntry = (stageCode: SpinCode) => {
+    const current = active.stages[stageCode];
+    const questionText = current.customQuestion.trim();
+    const answerText = (draftAnswers[stageCode] ?? '').trim();
+
+    if (!questionText && !answerText) {
+      onNotify?.('Digite uma pergunta ou resposta antes de acrescentar.');
+      return;
+    }
+
+    const newEntry: PlaybookQaEntry = {
+      id: `qa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      question: questionText,
+      answer: answerText,
+    };
+
+    const existingEntries = current.customEntries ?? [];
+    updateStageField(stageCode, {
+      customQuestion: '',
+      customEntries: [...existingEntries, newEntry],
+    });
+    setDraftAnswers((prev) => ({ ...prev, [stageCode]: '' }));
+    onNotify?.(`Pergunta e resposta acrescentadas à etapa ${stageCode}.`);
+  };
+
+  const handleUpdateCustomQaEntry = (
+    stageCode: SpinCode,
+    entryId: string,
+    patch: Partial<Pick<PlaybookQaEntry, 'question' | 'answer'>>,
+  ) => {
+    const current = active.stages[stageCode];
+    const updatedEntries = (current.customEntries ?? []).map((entry) =>
+      entry.id === entryId ? { ...entry, ...patch } : entry,
+    );
+    updateStageField(stageCode, { customEntries: updatedEntries });
+  };
+
+  const handleRemoveCustomQaEntry = (stageCode: SpinCode, entryId: string) => {
+    const current = active.stages[stageCode];
+    const updatedEntries = (current.customEntries ?? []).filter(
+      (entry) => entry.id !== entryId,
+    );
+    updateStageField(stageCode, { customEntries: updatedEntries });
+  };
+
   const buildPlainTextScript = (): string => {
     const lines: string[] = [
       `ROTEIRO DE REUNIÃO — DISC × SPIN`,
@@ -143,6 +190,7 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
 
     profile.etapas.forEach((et) => {
       const st = active.stages[et.codigo];
+      const customEntries = st.customEntries ?? [];
       lines.push(``);
       lines.push(
         `[${st.checked ? 'X' : ' '}] ${et.etapa} — Intensidade: ${et.intensidade}`,
@@ -156,11 +204,22 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
       ];
       if (combinedQuestions.length > 0) {
         combinedQuestions.forEach((q) => lines.push(`  - "${q}"`));
-      } else {
+      } else if (customEntries.length === 0) {
         lines.push(`  - (Nenhuma pergunta selecionada)`);
       }
+      if (customEntries.length > 0) {
+        lines.push(`Perguntas e respostas registradas:`);
+        customEntries.forEach((entry) => {
+          if (entry.question.trim()) {
+            lines.push(`  - P: "${entry.question.trim()}"`);
+          }
+          if (entry.answer.trim()) {
+            lines.push(`    R: ${entry.answer.trim()}`);
+          }
+        });
+      }
       if (st.notes.trim()) {
-        lines.push(`Anotações da reunião: ${st.notes.trim()}`);
+        lines.push(`Anotações gerais da reunião: ${st.notes.trim()}`);
       }
     });
 
@@ -478,6 +537,11 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
               (q) => !libraryQuestions.includes(q),
             );
             const displayedQuestions = [...libraryQuestions, ...extraAddedQuestions];
+            const customEntries = stageState.customEntries ?? [];
+            const draftAnswer = draftAnswers[etapa.codigo] ?? '';
+            const canAddQa =
+              stageState.customQuestion.trim().length > 0 ||
+              draftAnswer.trim().length > 0;
             const isTipOpen = Boolean(openTips[etapa.codigo]);
             const smartTip = isTipOpen
               ? getContextualSmartTip({
@@ -485,7 +549,8 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
                   stageCode: etapa.codigo,
                   clientName: active.clientName,
                   company: active.company,
-                  selectedQuestionsCount: stageState.selectedQuestions.length,
+                  selectedQuestionsCount:
+                    stageState.selectedQuestions.length + customEntries.length,
                   hasCustomQuestion: stageState.customQuestion.trim().length > 0,
                 })
               : null;
@@ -761,33 +826,149 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
                   </div>
                 </div>
 
-                {/* Custom Question + Live Notes */}
-                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <label className="space-y-1.5">
-                    <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
-                      Pergunta personalizada (opcional)
-                    </span>
-                    <input
-                      type="text"
-                      value={stageState.customQuestion}
-                      placeholder="Adapte ao setor do cliente..."
-                      onChange={(e) =>
-                        updateStageField(etapa.codigo, {
-                          customQuestion: e.target.value,
-                        })
-                      }
-                      className="w-full rounded-xl border border-[#D8DCE4] bg-[#FAFBFD] px-3.5 py-2 text-sm text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
-                    />
-                  </label>
+                {/* Custom Q&A Composer + Registered Q&A List */}
+                <div className="mt-5 space-y-4 border-t border-[#E4E6EC] pt-4 dark:border-[#242933]">
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                        Acrescentar nova pergunta e resposta
+                      </span>
+                      {customEntries.length > 0 && (
+                        <span className="font-mono text-[11px] tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                          {customEntries.length}{' '}
+                          {customEntries.length === 1 ? 'registrada' : 'registradas'}
+                        </span>
+                      )}
+                    </div>
 
-                  <label className="space-y-1.5">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="space-y-1.5">
+                        <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
+                          Nova pergunta personalizada
+                        </span>
+                        <input
+                          type="text"
+                          value={stageState.customQuestion}
+                          placeholder="Ex.: Qual meta de redução de custo vocês definiram?"
+                          onChange={(e) =>
+                            updateStageField(etapa.codigo, {
+                              customQuestion: e.target.value,
+                            })
+                          }
+                          className="w-full rounded-xl border border-[#D8DCE4] bg-[#FAFBFD] px-3.5 py-2 text-sm text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
+                        />
+                      </label>
+
+                      <label className="space-y-1.5">
+                        <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
+                          Resposta do cliente (opcional)
+                        </span>
+                        <input
+                          type="text"
+                          value={draftAnswer}
+                          placeholder="Registre o que o cliente respondeu..."
+                          onChange={(e) =>
+                            setDraftAnswers((prev) => ({
+                              ...prev,
+                              [etapa.codigo]: e.target.value,
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && canAddQa) {
+                              e.preventDefault();
+                              handleAddCustomQaEntry(etapa.codigo);
+                            }
+                          }}
+                          className="w-full rounded-xl border border-[#D8DCE4] bg-[#FAFBFD] px-3.5 py-2 text-sm text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="no-print flex items-center justify-end">
+                      <button
+                        type="button"
+                        disabled={!canAddQa}
+                        onClick={() => handleAddCustomQaEntry(etapa.codigo)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#111318] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#272B36] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Acrescentar pergunta e resposta
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Saved Q&A Entries List */}
+                  {customEntries.length > 0 && (
+                    <ul className="space-y-2.5">
+                      {customEntries.map((entry, entryIdx) => (
+                        <li
+                          key={entry.id}
+                          className="rounded-xl border border-[#E4E6EC] bg-[#F8FAFC] p-3.5 dark:border-[#262C38] dark:bg-[#1A1F29]"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="space-y-1">
+                                <span className="font-mono text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                                  Pergunta #{entryIdx + 1}
+                                </span>
+                                <input
+                                  type="text"
+                                  aria-label={`Editar pergunta personalizada ${entryIdx + 1}`}
+                                  value={entry.question}
+                                  placeholder="Pergunta..."
+                                  onChange={(e) =>
+                                    handleUpdateCustomQaEntry(etapa.codigo, entry.id, {
+                                      question: e.target.value,
+                                    })
+                                  }
+                                  className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-medium italic text-[#111318] outline-none transition-colors hover:border-[#D8DCE4] focus:border-[#111318] focus:bg-white dark:text-[#F1F5F9] dark:hover:border-[#2E3442] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                                  Resposta do cliente
+                                </span>
+                                <textarea
+                                  rows={2}
+                                  aria-label={`Editar resposta do cliente ${entryIdx + 1}`}
+                                  value={entry.answer}
+                                  placeholder="Adicione ou complete a resposta durante a reunião..."
+                                  onChange={(e) =>
+                                    handleUpdateCustomQaEntry(etapa.codigo, entry.id, {
+                                      answer: e.target.value,
+                                    })
+                                  }
+                                  className="w-full resize-y rounded-lg border border-[#DCE1EA] bg-white px-2.5 py-1.5 text-sm text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              aria-label={`Remover pergunta e resposta ${entryIdx + 1}`}
+                              onClick={() =>
+                                handleRemoveCustomQaEntry(etapa.codigo, entry.id)
+                              }
+                              className="no-print flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#94A3B8] transition-colors hover:bg-[#FDF2F2] hover:text-[#DC2626] dark:hover:bg-[#2A1618] dark:hover:text-[#FCA5A5]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {/* General Stage Notes */}
+                  <label className="block space-y-1.5">
                     <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
-                      Respostas e anotações do cliente
+                      Anotações gerais da etapa (opcional)
                     </span>
                     <textarea
                       rows={2}
                       value={stageState.notes}
-                      placeholder="Registre dores, números e gatilhos ouvidos..."
+                      placeholder="Registre observações extras, números ou gatilhos ouvidos nesta etapa..."
                       onChange={(e) =>
                         updateStageField(etapa.codigo, { notes: e.target.value })
                       }

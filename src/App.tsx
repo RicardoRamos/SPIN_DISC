@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from './data/discSpinData';
-import { AppView, DiscKey, SavedPlaybook, SpinCode } from './types';
+import { AppView, DiscKey, PlaybookQaEntry, SavedPlaybook, SpinCode } from './types';
 import { sanitizeDiagnosticAnswers } from './utils/diagnostic';
 import { ExplorerView } from './components/ExplorerView';
 import { MatrixView } from './components/MatrixView';
@@ -30,6 +30,7 @@ function createDefaultPlaybook(
       checked: false,
       selectedQuestions: [et.pergunta_exemplo],
       customQuestion: '',
+      customEntries: [],
       notes: et.codigo === 'S' && contextNote ? contextNote : '',
     };
   });
@@ -72,10 +73,33 @@ function sanitizePlaybook(raw: unknown, fallbackIndex: number): SavedPlaybook | 
         ? [etapaMeta.pergunta_exemplo]
         : [];
 
+    const customEntries: PlaybookQaEntry[] = Array.isArray(rawStage.customEntries)
+      ? rawStage.customEntries
+          .map((entry, entryIdx): PlaybookQaEntry | null => {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+              return null;
+            }
+            const rec = entry as Record<string, unknown>;
+            const question = typeof rec.question === 'string' ? rec.question : '';
+            const answer = typeof rec.answer === 'string' ? rec.answer : '';
+            if (!question.trim() && !answer.trim()) return null;
+            return {
+              id:
+                typeof rec.id === 'string' && rec.id.trim().length > 0
+                  ? rec.id
+                  : `qa-${code}-${fallbackIndex}-${entryIdx}`,
+              question,
+              answer,
+            };
+          })
+          .filter((entry): entry is PlaybookQaEntry => entry !== null)
+      : [];
+
     stages[code] = {
       checked: Boolean(rawStage.checked),
       selectedQuestions,
       customQuestion: typeof rawStage.customQuestion === 'string' ? rawStage.customQuestion : '',
+      customEntries,
       notes: typeof rawStage.notes === 'string' ? rawStage.notes : '',
     };
   });

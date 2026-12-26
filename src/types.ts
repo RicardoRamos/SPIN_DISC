@@ -96,10 +96,17 @@ export interface DiagnosticAnalysis {
   };
 }
 
+export interface PlaybookQaEntry {
+  id: string;
+  question: string;
+  answer: string;
+}
+
 export interface PlaybookStageNote {
   checked: boolean;
   selectedQuestions: string[];
   customQuestion: string;
+  customEntries: PlaybookQaEntry[];
   notes: string;
 }
 
