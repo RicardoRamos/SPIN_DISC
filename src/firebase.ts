@@ -4,7 +4,7 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBkSBCxJ-sZ2Q6wwSIG1vEU63BA4SL9cR0',
-  authDomain: 'gen-lang-client-0632848350.firebaseapp.com',
+  authDomain: 'hubconsultivo.web.app',
   projectId: 'gen-lang-client-0632848350',
   storageBucket: 'gen-lang-client-0632848350.firebasestorage.app',
   messagingSenderId: '935555519340',
