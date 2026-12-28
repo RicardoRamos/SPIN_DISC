@@ -71,13 +71,17 @@ service cloud.firestore {
       );
     }
 
-    // Master Authorization Gate: verified admin OR active authorized user matching verified email
-    function isAuthorizedUser() {
+    // Granular per-stage access gate (admins or active users with the requested stage enabled; legacy records without allowedModules default to full access)
+    function hasModuleAccess(moduleKey) {
       return isAdmin() || (
         isVerifiedUser()
         && exists(/databases/$(database)/documents/authorized_users/$(userEmailKey()))
         && get(/databases/$(database)/documents/authorized_users/$(userEmailKey())).data.status == 'active'
         && get(/databases/$(database)/documents/authorized_users/$(userEmailKey())).data.email == request.auth.token.email.lower()
+        && (
+          !('allowedModules' in get(/databases/$(database)/documents/authorized_users/$(userEmailKey())).data)
+          || moduleKey in get(/databases/$(database)/documents/authorized_users/$(userEmailKey())).data.allowedModules
+        )
       );
     }
 
@@ -86,12 +90,18 @@ service cloud.firestore {
     // =========================================================
     function isValidAuthorizedUser(data, docId) {
       return data.keys().hasAll(['email', 'displayName', 'role', 'status', 'notes', 'addedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['email', 'displayName', 'role', 'status', 'notes', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'status', 'notes', 'addedBy', 'createdAt', 'updatedAt', 'allowedModules'])
         && isValidEmail(data.email)
         && emailToKey(data.email) == docId
         && data.displayName is string && data.displayName.size() <= 120
         && data.role is string && data.role.size() <= 10 && data.role in ['admin', 'user']
         && data.status is string && data.status.size() <= 10 && data.status in ['active', 'revoked']
+        && (!('allowedModules' in data) || (
+          data.allowedModules is list
+          && data.allowedModules.size() >= 1
+          && data.allowedModules.size() <= 4
+          && data.allowedModules.hasOnly(['explorer', 'matrix', 'diagnostic', 'playbook'])
+        ))
         && data.notes is string && data.notes.size() <= 300
         && isValidEmail(data.addedBy)
         && data.createdAt is timestamp
@@ -187,7 +197,7 @@ service cloud.firestore {
         && incoming().addedBy == existing().addedBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'notes', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'notes', 'allowedModules', 'updatedAt'])
         && isAdmin();
 
       allow delete: if isVerifiedUser()
@@ -270,12 +280,12 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidId(userId)
         && isValidId(playbookId)
-        && isAuthorizedUser();
+        && hasModuleAccess('playbook');
 
       allow list: if isVerifiedUser()
         && isOwner(userId)
         && resource.data.ownerId == request.auth.uid
-        && isAuthorizedUser();
+        && hasModuleAccess('playbook');
 
       allow create: if isVerifiedUser()
         && isOwner(userId)
@@ -284,7 +294,7 @@ service cloud.firestore {
         && isValidPlaybook(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isAuthorizedUser();
+        && hasModuleAccess('playbook');
 
       allow update: if isVerifiedUser()
         && isOwner(userId)
@@ -295,13 +305,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['clientName', 'company', 'profile', 'stages', 'updatedAt'])
-        && isAuthorizedUser();
+        && hasModuleAccess('playbook');
 
       allow delete: if isVerifiedUser()
         && isOwner(userId)
         && isValidId(userId)
         && isValidId(playbookId)
-        && isAuthorizedUser();
+        && hasModuleAccess('playbook');
     }
 
     // =========================================================
@@ -312,7 +322,7 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidId(userId)
         && diagId == 'current'
-        && isAuthorizedUser();
+        && hasModuleAccess('diagnostic');
 
       allow create: if isVerifiedUser()
         && isOwner(userId)
@@ -320,7 +330,7 @@ service cloud.firestore {
         && diagId == 'current'
         && isValidDiagnosticState(incoming())
         && incoming().updatedAt == request.time
-        && isAuthorizedUser();
+        && hasModuleAccess('diagnostic');
 
       allow update: if isVerifiedUser()
         && isOwner(userId)
@@ -330,13 +340,13 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['answers', 'preferredTieProfile', 'updatedAt'])
-        && isAuthorizedUser();
+        && hasModuleAccess('diagnostic');
 
       allow delete: if isVerifiedUser()
         && isOwner(userId)
         && isValidId(userId)
         && diagId == 'current'
-        && isAuthorizedUser();
+        && hasModuleAccess('diagnostic');
     }
   }
 }

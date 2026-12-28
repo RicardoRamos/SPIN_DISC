@@ -17,6 +17,8 @@ import {
 } from './services/firestoreService';
 import {
   AccessRequestRecord,
+  ALL_APP_MODULES,
+  AppModuleKey,
   AppView,
   AuthorizedUserRecord,
   DiscKey,
@@ -75,7 +77,7 @@ function loadInitialDark(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-const BASE_NAV_ITEMS: Array<{ id: AppView; label: string }> = [
+const BASE_NAV_ITEMS: Array<{ id: AppModuleKey; label: string }> = [
   { id: 'explorer', label: 'Modelo DISC × SPIN' },
   { id: 'matrix', label: 'Matriz Comparativa' },
   { id: 'diagnostic', label: 'Diagnóstico' },
@@ -118,7 +120,8 @@ export default function App() {
   // Debounce timer refs for quota-safe cloud writes
   const playbookTimersRef = useRef<Map<string, number>>(new Map());
   const diagnosticTimerRef = useRef<number | null>(null);
-  const loadedUidRef = useRef<string | null>(null);
+  const loadedPlaybooksUidRef = useRef<string | null>(null);
+  const loadedDiagnosticUidRef = useRef<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
   const clearPendingCloudTimers = useCallback(() => {
@@ -169,7 +172,8 @@ export default function App() {
       setAuthReady(true);
       if (!firebaseUser) {
         clearPendingCloudTimers();
-        loadedUidRef.current = null;
+        loadedPlaybooksUidRef.current = null;
+        loadedDiagnosticUidRef.current = null;
         setAuthRecord(null);
         setAuthCheckReady(true);
         setOwnAccessRequest(null);
@@ -222,12 +226,37 @@ export default function App() {
   const isAuthorized = isAdmin || authRecord?.status === 'active';
   const isRevoked = !isBootstrapAdmin && authRecord?.status === 'revoked';
 
-  // Ensure non-admins cannot remain on the admin view
-  useEffect(() => {
-    if (view === 'admin' && !isAdmin) {
-      setView('explorer');
+  const allowedModules = useMemo<AppModuleKey[]>(() => {
+    if (isAdmin) return ALL_APP_MODULES;
+    if (authRecord?.status === 'active') {
+      return authRecord.allowedModules.length > 0
+        ? authRecord.allowedModules
+        : ALL_APP_MODULES;
     }
-  }, [view, isAdmin]);
+    return [];
+  }, [isAdmin, authRecord]);
+
+  const canAccessModule = useCallback(
+    (mod: AppModuleKey) => isAdmin || allowedModules.includes(mod),
+    [isAdmin, allowedModules],
+  );
+
+  const canAccessPlaybook = canAccessModule('playbook');
+  const canAccessDiagnostic = canAccessModule('diagnostic');
+
+  // Keep active view within the user's permitted stages in real time
+  useEffect(() => {
+    if (!isAuthorized) return;
+    if (view === 'admin') {
+      if (!isAdmin && allowedModules.length > 0) {
+        setView(allowedModules[0]);
+      }
+      return;
+    }
+    if (!allowedModules.includes(view) && allowedModules.length > 0) {
+      setView(allowedModules[0]);
+    }
+  }, [view, isAdmin, isAuthorized, allowedModules]);
 
   // Load existing access request when signed in and not yet authorized
   useEffect(() => {
@@ -251,28 +280,24 @@ export default function App() {
     };
   }, [authReady, authCheckReady, user, isAuthorized, isRevoked]);
 
-  // Load user's cloud playbooks & diagnostic state once authorized
+  // Load user's cloud playbooks only when authorized AND playbook stage is enabled
   useEffect(() => {
-    if (!authReady || !authCheckReady || !user || !isAuthorized) {
-      if (!isAuthorized) {
-        loadedUidRef.current = null;
+    if (!authReady || !authCheckReady || !user || !isAuthorized || !canAccessPlaybook) {
+      if (!isAuthorized || !canAccessPlaybook) {
+        loadedPlaybooksUidRef.current = null;
       }
       return;
     }
 
-    if (loadedUidRef.current === user.uid) return;
-    loadedUidRef.current = user.uid;
+    if (loadedPlaybooksUidRef.current === user.uid) return;
+    loadedPlaybooksUidRef.current = user.uid;
 
     let cancelled = false;
     setCloudDataLoading(true);
 
-    void Promise.all([
-      listUserPlaybooks(user.uid),
-      fetchUserDiagnostic(user.uid),
-    ])
-      .then(async ([cloudPlaybooks, cloudDiagnostic]) => {
+    void listUserPlaybooks(user.uid)
+      .then(async (cloudPlaybooks) => {
         if (cancelled) return;
-
         if (cloudPlaybooks.length > 0) {
           setPlaybooks(cloudPlaybooks);
           setActivePlaybookId(cloudPlaybooks[0].id);
@@ -282,16 +307,10 @@ export default function App() {
           setActivePlaybookId(initialPb.id);
           await createUserPlaybook(user.uid, initialPb);
         }
-
-        if (cloudDiagnostic) {
-          setDiagnosticState(cloudDiagnostic);
-        } else {
-          setDiagnosticState({ answers: {}, preferredTieProfile: null });
-        }
       })
       .catch(() => {
         if (!cancelled) {
-          showFeedback('Não foi possível sincronizar seus dados na nuvem agora.');
+          showFeedback('Não foi possível sincronizar seus roteiros na nuvem agora.');
         }
       })
       .finally(() => {
@@ -303,14 +322,51 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, authCheckReady, user, isAuthorized, showFeedback]);
+  }, [authReady, authCheckReady, user, isAuthorized, canAccessPlaybook, showFeedback]);
 
-  const navItems = useMemo(() => {
-    if (isAdmin) {
-      return [...BASE_NAV_ITEMS, { id: 'admin' as AppView, label: 'Usuários' }];
+  // Load user's cloud diagnostic state only when authorized AND diagnostic stage is enabled
+  useEffect(() => {
+    if (!authReady || !authCheckReady || !user || !isAuthorized || !canAccessDiagnostic) {
+      if (!isAuthorized || !canAccessDiagnostic) {
+        loadedDiagnosticUidRef.current = null;
+      }
+      return;
     }
-    return BASE_NAV_ITEMS;
-  }, [isAdmin]);
+
+    if (loadedDiagnosticUidRef.current === user.uid) return;
+    loadedDiagnosticUidRef.current = user.uid;
+
+    let cancelled = false;
+
+    void fetchUserDiagnostic(user.uid)
+      .then((cloudDiagnostic) => {
+        if (cancelled) return;
+        if (cloudDiagnostic) {
+          setDiagnosticState(cloudDiagnostic);
+        } else {
+          setDiagnosticState({ answers: {}, preferredTieProfile: null });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          showFeedback('Não foi possível sincronizar seu diagnóstico na nuvem agora.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authCheckReady, user, isAuthorized, canAccessDiagnostic, showFeedback]);
+
+  const navItems = useMemo<Array<{ id: AppView; label: string }>>(() => {
+    const visibleModules = BASE_NAV_ITEMS.filter((item) =>
+      allowedModules.includes(item.id),
+    );
+    if (isAdmin) {
+      return [...visibleModules, { id: 'admin', label: 'Usuários' }];
+    }
+    return visibleModules;
+  }, [allowedModules, isAdmin]);
 
   // Auth actions
   const handleSignIn = async () => {
@@ -360,7 +416,8 @@ export default function App() {
 
   const handleSignOut = async () => {
     clearPendingCloudTimers();
-    loadedUidRef.current = null;
+    loadedPlaybooksUidRef.current = null;
+    loadedDiagnosticUidRef.current = null;
     try {
       await signOut(auth);
       setView('explorer');
@@ -387,7 +444,7 @@ export default function App() {
   // Playbook cloud-synced mutations
   const schedulePlaybookCloudSave = useCallback(
     (updated: SavedPlaybook) => {
-      if (!user || !isAuthorized) return;
+      if (!user || !isAuthorized || !canAccessPlaybook) return;
       const existingTimer = playbookTimersRef.current.get(updated.id);
       if (existingTimer !== undefined) {
         window.clearTimeout(existingTimer);
@@ -401,12 +458,12 @@ export default function App() {
       }, 1200);
       playbookTimersRef.current.set(updated.id, timerId);
     },
-    [user, isAuthorized, showFeedback],
+    [user, isAuthorized, canAccessPlaybook, showFeedback],
   );
 
   const scheduleDiagnosticCloudSave = useCallback(
     (nextState: { answers: Record<string, string>; preferredTieProfile: DiscKey | null }) => {
-      if (!user || !isAuthorized) return;
+      if (!user || !isAuthorized || !canAccessDiagnostic) return;
       if (diagnosticTimerRef.current !== null) {
         window.clearTimeout(diagnosticTimerRef.current);
       }
@@ -418,10 +475,14 @@ export default function App() {
         });
       }, 1000);
     },
-    [user, isAuthorized, showFeedback],
+    [user, isAuthorized, canAccessDiagnostic, showFeedback],
   );
 
   const handleCreatePlaybook = (profileKey?: DiscKey, contextNote?: string) => {
+    if (!canAccessPlaybook) {
+      showFeedback('A etapa Roteiro não está liberada para sua conta.');
+      return;
+    }
     const targetProfile = profileKey ?? selectedProfile;
     const nextPb = createDefaultPlaybook(
       targetProfile,
@@ -442,6 +503,10 @@ export default function App() {
   };
 
   const handleOpenPlaybookForProfile = (profileKey: DiscKey) => {
+    if (!canAccessPlaybook) {
+      showFeedback('A etapa Roteiro não está liberada para sua conta.');
+      return;
+    }
     const matching = playbooks.find((pb) => pb.profile === profileKey);
     if (matching) {
       setActivePlaybookId(matching.id);
@@ -493,6 +558,10 @@ export default function App() {
     stage: SpinCode,
     question: string,
   ) => {
+    if (!canAccessPlaybook) {
+      showFeedback('A etapa Roteiro não está liberada para sua conta.');
+      return;
+    }
     const targetIdx = playbooks.findIndex((p) => p.id === activePlaybookId);
     const idx = targetIdx >= 0 ? targetIdx : 0;
     const target = playbooks[idx];
@@ -563,12 +632,20 @@ export default function App() {
   };
 
   const handleInspectFromMatrix = (profile: DiscKey, stageIdx = 0) => {
+    if (!canAccessModule('explorer')) {
+      showFeedback('A etapa Modelo DISC × SPIN não está liberada para sua conta.');
+      return;
+    }
     setSelectedProfile(profile);
     setActiveStepIdx(stageIdx);
     setView('explorer');
   };
 
   const handleApplyFromDiagnostic = (profile: DiscKey) => {
+    if (!canAccessModule('explorer')) {
+      showFeedback('A etapa Modelo DISC × SPIN não está liberada para sua conta.');
+      return;
+    }
     setSelectedProfile(profile);
     setActiveStepIdx(0);
     setView('explorer');
@@ -627,7 +704,7 @@ export default function App() {
           {/* Zone 1: Single-element brand wordmark */}
           <button
             type="button"
-            onClick={() => setView('explorer')}
+            onClick={() => setView(allowedModules[0] ?? 'explorer')}
             className="text-lg font-bold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0"
           >
             DISC × SPIN
@@ -657,15 +734,17 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action */}
+          {/* Zone 3: 1 primary action (only when Roteiro is enabled) */}
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={() => handleCreatePlaybook()}
-              className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
-            >
-              Novo roteiro
-            </button>
+            {canAccessPlaybook && (
+              <button
+                type="button"
+                onClick={() => handleCreatePlaybook()}
+                className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
+              >
+                Novo roteiro
+              </button>
+            )}
           </div>
         </div>
 
@@ -696,7 +775,7 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        {view === 'explorer' && (
+        {view === 'explorer' && canAccessModule('explorer') && (
           <ExplorerView
             selectedProfile={selectedProfile}
             onSelectProfile={setSelectedProfile}
@@ -709,14 +788,14 @@ export default function App() {
           />
         )}
 
-        {view === 'matrix' && (
+        {view === 'matrix' && canAccessModule('matrix') && (
           <MatrixView
             selectedProfile={selectedProfile}
             onInspectProfile={handleInspectFromMatrix}
           />
         )}
 
-        {view === 'diagnostic' && (
+        {view === 'diagnostic' && canAccessModule('diagnostic') && (
           <DiagnosticView
             isDark={isDark}
             answers={diagnosticState.answers}
@@ -730,6 +809,7 @@ export default function App() {
         )}
 
         {view === 'playbook' &&
+          canAccessPlaybook &&
           (cloudDataLoading ? (
             <div className="rounded-2xl border border-[#E4E6EC] bg-white p-8 text-center text-sm text-[#64748B] dark:border-[#242933] dark:bg-[#15181E] dark:text-[#94A3B8]">
               Carregando seus roteiros salvos na nuvem...
@@ -773,7 +853,13 @@ export default function App() {
               {normalizedUserEmail}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{isAdmin ? 'Administrador' : 'Usuário autorizado'}</span>
+            <span>
+              {isAdmin
+                ? 'Administrador'
+                : allowedModules.length === ALL_APP_MODULES.length
+                  ? 'Acesso completo'
+                  : `${allowedModules.length}/4 etapas liberadas`}
+            </span>
             <span aria-hidden="true">·</span>
             <button
               type="button"

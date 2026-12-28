@@ -18,6 +18,8 @@ import { db } from '../firebase';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
 import {
   AccessRequestRecord,
+  ALL_APP_MODULES,
+  AppModuleKey,
   AuthorizationStatus,
   AuthorizedUserRecord,
   DiscKey,
@@ -31,6 +33,43 @@ import { handleFirestoreError, OperationType } from '../utils/firestoreErrors';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SPIN_CODES: SpinCode[] = ['S', 'P', 'I', 'N'];
+
+export function parseAllowedModules(raw: unknown, role: UserRole): AppModuleKey[] {
+  if (role === 'admin' || raw === undefined || raw === null) {
+    return [...ALL_APP_MODULES];
+  }
+  if (!Array.isArray(raw)) {
+    return [...ALL_APP_MODULES];
+  }
+  const set = new Set<AppModuleKey>();
+  raw.forEach((item) => {
+    if (typeof item === 'string' && ALL_APP_MODULES.includes(item as AppModuleKey)) {
+      set.add(item as AppModuleKey);
+    }
+  });
+  const ordered = ALL_APP_MODULES.filter((m) => set.has(m));
+  return ordered.length > 0 ? ordered : [...ALL_APP_MODULES];
+}
+
+export function normalizeAllowedModulesForWrite(
+  modules: AppModuleKey[] | undefined,
+  role: UserRole,
+): AppModuleKey[] {
+  if (role === 'admin') {
+    return [...ALL_APP_MODULES];
+  }
+  if (!Array.isArray(modules) || modules.length === 0) {
+    return [...ALL_APP_MODULES];
+  }
+  const set = new Set<AppModuleKey>();
+  modules.forEach((item) => {
+    if (ALL_APP_MODULES.includes(item)) {
+      set.add(item);
+    }
+  });
+  const ordered = ALL_APP_MODULES.filter((m) => set.has(m));
+  return ordered.length > 0 ? ordered : [...ALL_APP_MODULES];
+}
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase().slice(0, 128);
@@ -123,12 +162,14 @@ export function subscribeToOwnAuthorization(
         return;
       }
       const data = snap.data();
+      const role: UserRole = data.role === 'admin' ? 'admin' : 'user';
       onChange({
         id: snap.id,
         email: String(data.email ?? ''),
         displayName: String(data.displayName ?? ''),
-        role: data.role === 'admin' ? 'admin' : 'user',
+        role,
         status: data.status === 'active' ? 'active' : 'revoked',
+        allowedModules: parseAllowedModules(data.allowedModules, role),
         notes: String(data.notes ?? ''),
         addedBy: String(data.addedBy ?? ''),
         createdAt: toIsoString(data.createdAt),
@@ -242,12 +283,14 @@ export async function listAuthorizedUsers(): Promise<AuthorizedUserRecord[]> {
     return snap.docs
       .map((docSnap) => {
         const data = docSnap.data();
+        const role: UserRole = data.role === 'admin' ? 'admin' : 'user';
         return {
           id: docSnap.id,
           email: String(data.email ?? ''),
           displayName: String(data.displayName ?? ''),
-          role: (data.role === 'admin' ? 'admin' : 'user') as UserRole,
+          role,
           status: (data.status === 'active' ? 'active' : 'revoked') as AuthorizationStatus,
+          allowedModules: parseAllowedModules(data.allowedModules, role),
           notes: String(data.notes ?? ''),
           addedBy: String(data.addedBy ?? ''),
           createdAt: toIsoString(data.createdAt),
@@ -264,6 +307,7 @@ export async function addAuthorizedUser(params: {
   email: string;
   displayName: string;
   role: UserRole;
+  allowedModules?: AppModuleKey[];
   notes: string;
   adminEmail: string;
 }): Promise<AuthorizedUserRecord> {
@@ -271,6 +315,10 @@ export async function addAuthorizedUser(params: {
   const emailKey = emailToDocKey(cleanEmail);
   const path = `authorized_users/${emailKey}`;
   const ref = doc(db, 'authorized_users', emailKey);
+  const cleanModules = normalizeAllowedModulesForWrite(
+    params.allowedModules,
+    params.role,
+  );
 
   try {
     const existing = await getDoc(ref);
@@ -279,6 +327,7 @@ export async function addAuthorizedUser(params: {
         displayName: params.displayName.trim().slice(0, 120),
         role: params.role,
         status: 'active',
+        allowedModules: cleanModules,
         notes: params.notes.trim().slice(0, 300),
         updatedAt: serverTimestamp(),
       });
@@ -288,6 +337,7 @@ export async function addAuthorizedUser(params: {
         displayName: params.displayName.trim().slice(0, 120),
         role: params.role,
         status: 'active',
+        allowedModules: cleanModules,
         notes: params.notes.trim().slice(0, 300),
         addedBy: normalizeEmail(params.adminEmail),
         createdAt: serverTimestamp(),
@@ -302,6 +352,7 @@ export async function addAuthorizedUser(params: {
       displayName: params.displayName.trim().slice(0, 120),
       role: params.role,
       status: 'active',
+      allowedModules: cleanModules,
       notes: params.notes.trim().slice(0, 300),
       addedBy: normalizeEmail(params.adminEmail),
       createdAt: existing.exists() ? toIsoString(existing.data().createdAt) : now,
@@ -318,6 +369,7 @@ export async function updateAuthorizedUser(
     displayName?: string;
     role?: UserRole;
     status?: AuthorizationStatus;
+    allowedModules?: AppModuleKey[];
     notes?: string;
   },
 ): Promise<void> {
@@ -330,9 +382,18 @@ export async function updateAuthorizedUser(
   }
   if (patch.role !== undefined) {
     payload.role = patch.role;
+    if (patch.role === 'admin') {
+      payload.allowedModules = [...ALL_APP_MODULES];
+    }
   }
   if (patch.status !== undefined) {
     payload.status = patch.status;
+  }
+  if (patch.allowedModules !== undefined && patch.role !== 'admin') {
+    payload.allowedModules = normalizeAllowedModulesForWrite(
+      patch.allowedModules,
+      patch.role ?? 'user',
+    );
   }
   if (patch.notes !== undefined) {
     payload.notes = patch.notes.trim().slice(0, 300);
@@ -387,6 +448,7 @@ export async function listAccessRequests(): Promise<AccessRequestRecord[]> {
 export async function approveAccessRequestAtomic(params: {
   request: AccessRequestRecord;
   role: UserRole;
+  allowedModules?: AppModuleKey[];
   adminEmail: string;
 }): Promise<void> {
   const cleanEmail = normalizeEmail(params.request.email);
@@ -394,6 +456,10 @@ export async function approveAccessRequestAtomic(params: {
   const authRef = doc(db, 'authorized_users', emailKey);
   const reqRef = doc(db, 'access_requests', params.request.id);
   const cleanAdmin = normalizeEmail(params.adminEmail);
+  const cleanModules = normalizeAllowedModulesForWrite(
+    params.allowedModules,
+    params.role,
+  );
 
   try {
     const existingAuth = await getDoc(authRef);
@@ -404,6 +470,7 @@ export async function approveAccessRequestAtomic(params: {
         displayName: params.request.displayName.trim().slice(0, 120),
         role: params.role,
         status: 'active',
+        allowedModules: cleanModules,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -412,6 +479,7 @@ export async function approveAccessRequestAtomic(params: {
         displayName: params.request.displayName.trim().slice(0, 120),
         role: params.role,
         status: 'active',
+        allowedModules: cleanModules,
         notes: params.request.message
           ? `Aprovado via solicitação: ${params.request.message}`.slice(0, 300)
           : 'Aprovado via solicitação de acesso',

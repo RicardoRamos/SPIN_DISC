@@ -27,6 +27,16 @@
           "enum": ["active", "revoked"],
           "description": "Whether the user currently has active access."
         },
+        "allowedModules": {
+          "type": "array",
+          "description": "List of enabled DISC x SPIN stages for this user (1 to 4 items from explorer, matrix, diagnostic, playbook). Defaults to full access if omitted.",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "enum": ["explorer", "matrix", "diagnostic", "playbook"]
+          }
+        },
         "notes": {
           "type": "string",
           "description": "Optional internal administrative note.",

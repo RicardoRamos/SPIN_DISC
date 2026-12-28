@@ -4,7 +4,48 @@ export type SpinCode = 'S' | 'P' | 'I' | 'N';
 
 export type IntensityLevel = 'Baixa' | 'Média' | 'Alta';
 
-export type AppView = 'explorer' | 'matrix' | 'diagnostic' | 'playbook' | 'admin';
+export type AppModuleKey = 'explorer' | 'matrix' | 'diagnostic' | 'playbook';
+
+export type AppView = AppModuleKey | 'admin';
+
+export const ALL_APP_MODULES: AppModuleKey[] = [
+  'explorer',
+  'matrix',
+  'diagnostic',
+  'playbook',
+];
+
+export const APP_MODULES_META: Array<{
+  key: AppModuleKey;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    key: 'explorer',
+    label: 'Modelo DISC × SPIN',
+    shortLabel: 'Modelo',
+    description: 'Estudo do quadrante, motivadores e etapas SPIN por perfil.',
+  },
+  {
+    key: 'matrix',
+    label: 'Matriz Comparativa',
+    shortLabel: 'Matriz',
+    description: 'Comparação lado a lado da intensidade de S, P, I e N.',
+  },
+  {
+    key: 'diagnostic',
+    label: 'Diagnóstico',
+    shortLabel: 'Diagnóstico',
+    description: 'Questionário de 6 sinais com leitura dos eixos comportamentais.',
+  },
+  {
+    key: 'playbook',
+    label: 'Roteiro',
+    shortLabel: 'Roteiro',
+    description: 'Roteiro de reunião, Dicas Inteligentes, Q&A e exportação em PDF.',
+  },
+];
 
 export type UserRole = 'admin' | 'user';
 
@@ -18,6 +59,7 @@ export interface AuthorizedUserRecord {
   displayName: string;
   role: UserRole;
   status: AuthorizationStatus;
+  allowedModules: AppModuleKey[];
   notes: string;
   addedBy: string;
   createdAt: string;

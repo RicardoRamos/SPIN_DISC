@@ -5,6 +5,7 @@ import {
   Search,
   Shield,
   ShieldOff,
+  SlidersHorizontal,
   Trash2,
   UserCheck,
   UserPlus,
@@ -23,7 +24,14 @@ import {
   rejectAccessRequest,
   updateAuthorizedUser,
 } from '../services/firestoreService';
-import { AccessRequestRecord, AuthorizedUserRecord, UserRole } from '../types';
+import {
+  AccessRequestRecord,
+  ALL_APP_MODULES,
+  APP_MODULES_META,
+  AppModuleKey,
+  AuthorizedUserRecord,
+  UserRole,
+} from '../types';
 
 interface AdminAccessViewProps {
   currentAdminEmail: string;
@@ -44,6 +52,133 @@ function formatDatePtBr(iso: string): string {
   }
 }
 
+function isFullAccess(modules: AppModuleKey[]): boolean {
+  return ALL_APP_MODULES.every((m) => modules.includes(m));
+}
+
+function toggleModuleSelection(
+  current: AppModuleKey[],
+  key: AppModuleKey,
+): AppModuleKey[] {
+  const exists = current.includes(key);
+  if (exists) {
+    // Always keep at least 1 module selected
+    if (current.length <= 1) return current;
+    return current.filter((m) => m !== key);
+  }
+  const nextSet = new Set<AppModuleKey>([...current, key]);
+  return ALL_APP_MODULES.filter((m) => nextSet.has(m));
+}
+
+function formatModulesSummary(modules: AppModuleKey[], role: UserRole): string {
+  if (role === 'admin') {
+    return 'Acesso completo (todas as etapas + Usuários)';
+  }
+  if (isFullAccess(modules)) {
+    return 'Acesso completo (4/4 etapas)';
+  }
+  const labels = APP_MODULES_META.filter((m) => modules.includes(m.key)).map(
+    (m) => m.shortLabel,
+  );
+  return `Etapas liberadas (${labels.length}/4): ${labels.join(' · ')}`;
+}
+
+interface ModulePickerProps {
+  value: AppModuleKey[];
+  onChange: (next: AppModuleKey[]) => void;
+  compact?: boolean;
+}
+
+const ModuleAccessPicker: React.FC<ModulePickerProps> = ({
+  value,
+  onChange,
+  compact = false,
+}) => {
+  const full = isFullAccess(value);
+
+  return (
+    <div className="space-y-3">
+      {/* Mode toggle: Full access vs Per-stage */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => onChange([...ALL_APP_MODULES])}
+          className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
+            full
+              ? 'border-[#111318] bg-[#111318] text-white dark:border-[#F1F5F9] dark:bg-[#F1F5F9] dark:text-[#111318]'
+              : 'border-[#D8DCE4] bg-[#FAFBFD] text-[#525866] hover:border-[#94A3B8] hover:text-[#111318] dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#9CA3AF] dark:hover:text-white'
+          }`}
+        >
+          Acesso completo (4/4)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (full) {
+              onChange(['diagnostic']);
+            }
+          }}
+          className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
+            !full
+              ? 'border-[#111318] bg-[#111318] text-white dark:border-[#F1F5F9] dark:bg-[#F1F5F9] dark:text-[#111318]'
+              : 'border-[#D8DCE4] bg-[#FAFBFD] text-[#525866] hover:border-[#94A3B8] hover:text-[#111318] dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#9CA3AF] dark:hover:text-white'
+          }`}
+        >
+          Liberar por etapa
+        </button>
+      </div>
+
+      {/* Individual Stage Checkboxes */}
+      <div
+        className={
+          compact
+            ? 'grid grid-cols-2 gap-2'
+            : 'grid grid-cols-1 gap-2 sm:grid-cols-2'
+        }
+      >
+        {APP_MODULES_META.map((mod) => {
+          const checked = value.includes(mod.key);
+          const isOnlyChecked = checked && value.length === 1;
+          return (
+            <label
+              key={mod.key}
+              className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition-colors ${
+                checked
+                  ? 'border-[#111318]/40 bg-[#F4F6FA] dark:border-[#64748B] dark:bg-[#1E2430]'
+                  : 'border-[#E4E6EC] bg-[#FAFBFD] hover:border-[#CBD5E1] dark:border-[#242933] dark:bg-[#181C24] dark:hover:border-[#374151]'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={isOnlyChecked}
+                onChange={() => onChange(toggleModuleSelection(value, mod.key))}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#111318] dark:accent-[#F1F5F9]"
+              />
+              <span className="min-w-0 space-y-0.5">
+                <span className="block text-xs font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                  {compact ? mod.shortLabel : mod.label}
+                </span>
+                {!compact && (
+                  <span className="block text-[11px] leading-snug text-[#64748B] dark:text-[#94A3B8]">
+                    {mod.description}
+                  </span>
+                )}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+
+      <p className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+        {full
+          ? 'Todas as 4 etapas liberadas. Desmarque qualquer etapa acima para personalizar.'
+          : 'Pelo menos 1 etapa deve permanecer selecionada.'}
+      </p>
+    </div>
+  );
+};
+
 export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   currentAdminEmail,
   onNotify,
@@ -58,14 +193,32 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   const [emailInput, setEmailInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [roleInput, setRoleInput] = useState<UserRole>('user');
+  const [modulesInput, setModulesInput] = useState<AppModuleKey[]>([
+    ...ALL_APP_MODULES,
+  ]);
   const [notesInput, setNotesInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Per-request custom approval modules
+  const [requestModulesMap, setRequestModulesMap] = useState<
+    Record<string, AppModuleKey[]>
+  >({});
+
+  // Inline stage editor for existing users
+  const [editingModulesUserId, setEditingModulesUserId] = useState<string | null>(
+    null,
+  );
+  const [editingModulesDraft, setEditingModulesDraft] = useState<AppModuleKey[]>(
+    [...ALL_APP_MODULES],
+  );
+
   // Filters & per-row busy/confirm state
   const [searchTerm, setSearchTerm] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(
+    null,
+  );
 
   const normalizedAdmin = normalizeEmail(currentAdminEmail);
 
@@ -138,6 +291,13 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
     );
   }, [managedUsers, searchTerm]);
 
+  const getRequestModules = (reqId: string): AppModuleKey[] =>
+    requestModulesMap[reqId] ?? ALL_APP_MODULES;
+
+  const setRequestModules = (reqId: string, next: AppModuleKey[]) => {
+    setRequestModulesMap((prev) => ({ ...prev, [reqId]: next }));
+  };
+
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -153,12 +313,16 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       return;
     }
 
+    const targetModules =
+      roleInput === 'admin' ? [...ALL_APP_MODULES] : modulesInput;
+
     setSubmitting(true);
     try {
       const saved = await addAuthorizedUser({
         email: cleanEmail,
         displayName: nameInput,
         role: roleInput,
+        allowedModules: targetModules,
         notes: notesInput,
         adminEmail: currentAdminEmail,
       });
@@ -170,8 +334,15 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       setEmailInput('');
       setNameInput('');
       setRoleInput('user');
+      setModulesInput([...ALL_APP_MODULES]);
       setNotesInput('');
-      onNotify(`Acesso liberado para ${saved.email}.`);
+      onNotify(
+        `Acesso liberado para ${saved.email} (${
+          isFullAccess(saved.allowedModules)
+            ? 'acesso completo'
+            : `${saved.allowedModules.length} etapa${saved.allowedModules.length === 1 ? '' : 's'}`
+        }).`,
+      );
     } catch {
       setFormError('Não foi possível salvar este usuário. Tente novamente.');
     } finally {
@@ -179,17 +350,29 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
     }
   };
 
-  const handleApproveRequest = async (req: AccessRequestRecord, role: UserRole) => {
+  const handleApproveRequest = async (
+    req: AccessRequestRecord,
+    role: UserRole,
+  ) => {
+    const selectedMods =
+      role === 'admin' ? [...ALL_APP_MODULES] : getRequestModules(req.id);
     setBusyKey(`req-${req.id}`);
     try {
       await approveAccessRequestAtomic({
         request: req,
         role,
+        allowedModules: selectedMods,
         adminEmail: currentAdminEmail,
       });
       await loadAll(true);
       onNotify(
-        `${req.email} aprovado como ${role === 'admin' ? 'Administrador' : 'Usuário'}.`,
+        role === 'admin'
+          ? `${req.email} aprovado como Administrador (acesso completo).`
+          : `${req.email} aprovado (${
+              isFullAccess(selectedMods)
+                ? 'acesso completo'
+                : `${selectedMods.length} etapa${selectedMods.length === 1 ? '' : 's'}`
+            }).`,
       );
     } catch {
       onNotify('Erro ao aprovar solicitação. Tente novamente.');
@@ -261,21 +444,75 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
 
   const handleToggleUserRole = async (record: AuthorizedUserRecord) => {
     const nextRole: UserRole = record.role === 'admin' ? 'user' : 'admin';
+    const nextModules =
+      nextRole === 'admin' ? [...ALL_APP_MODULES] : record.allowedModules;
     setBusyKey(`user-${record.id}`);
     try {
-      await updateAuthorizedUser(record.id, { role: nextRole });
+      await updateAuthorizedUser(record.id, {
+        role: nextRole,
+        allowedModules: nextModules,
+      });
       setUsers((prev) =>
         prev.map((item) =>
           item.id === record.id
-            ? { ...item, role: nextRole, updatedAt: new Date().toISOString() }
+            ? {
+                ...item,
+                role: nextRole,
+                allowedModules: nextModules,
+                updatedAt: new Date().toISOString(),
+              }
             : item,
         ),
       );
+      if (editingModulesUserId === record.id && nextRole === 'admin') {
+        setEditingModulesUserId(null);
+      }
       onNotify(
-        `${record.email} agora é ${nextRole === 'admin' ? 'Administrador' : 'Usuário'}.`,
+        `${record.email} agora é ${nextRole === 'admin' ? 'Administrador (acesso completo)' : 'Usuário'}.`,
       );
     } catch {
       onNotify('Erro ao alterar papel do usuário.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleStartEditModules = (record: AuthorizedUserRecord) => {
+    if (editingModulesUserId === record.id) {
+      setEditingModulesUserId(null);
+      return;
+    }
+    setEditingModulesUserId(record.id);
+    setEditingModulesDraft([...record.allowedModules]);
+  };
+
+  const handleSaveUserModules = async (record: AuthorizedUserRecord) => {
+    setBusyKey(`user-${record.id}`);
+    try {
+      await updateAuthorizedUser(record.id, {
+        allowedModules: editingModulesDraft,
+      });
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === record.id
+            ? {
+                ...item,
+                allowedModules: [...editingModulesDraft],
+                updatedAt: new Date().toISOString(),
+              }
+            : item,
+        ),
+      );
+      setEditingModulesUserId(null);
+      onNotify(
+        `Etapas atualizadas para ${record.email}: ${
+          isFullAccess(editingModulesDraft)
+            ? 'acesso completo'
+            : `${editingModulesDraft.length}/4 etapas`
+        }.`,
+      );
+    } catch {
+      onNotify('Erro ao atualizar etapas liberadas.');
     } finally {
       setBusyKey(null);
     }
@@ -287,6 +524,9 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       await deleteAuthorizedUser(record.id);
       setUsers((prev) => prev.filter((item) => item.id !== record.id));
       setConfirmDeleteUserId(null);
+      if (editingModulesUserId === record.id) {
+        setEditingModulesUserId(null);
+      }
       onNotify(`${record.email} removido da lista de autorizados.`);
     } catch {
       onNotify('Erro ao remover usuário da lista.');
@@ -301,10 +541,10 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
       <section className="flex flex-col justify-between gap-4 border-b border-[#E4E6EC] pb-6 dark:border-[#242933] sm:flex-row sm:items-end">
         <div className="space-y-1.5">
           <p className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
-            Administração · Controle de Acesso
+            Administração · Controle de Acesso por Etapa
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-[#111318] dark:text-[#F1F5F9]">
-            Usuários Autorizados e Solicitações
+            Usuários Autorizados e Liberação de Etapas
           </h1>
           <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-[#525866] dark:text-[#94A3B8]">
             <span className="font-medium text-[#0E8A58] dark:text-[#34D399]">
@@ -358,7 +598,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                 <span>Autorizar novo e-mail</span>
               </div>
               <p className="text-xs leading-relaxed text-[#64748B] dark:text-[#94A3B8]">
-                Adicione o e-mail Google de quem poderá acessar o painel. A liberação entra em vigor imediatamente.
+                Escolha entre liberar acesso completo ou marcar apenas as etapas que esta pessoa poderá usar.
               </p>
             </div>
 
@@ -398,13 +638,36 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                 </span>
                 <select
                   value={roleInput}
-                  onChange={(e) => setRoleInput(e.target.value === 'admin' ? 'admin' : 'user')}
+                  onChange={(e) => {
+                    const nextRole = e.target.value === 'admin' ? 'admin' : 'user';
+                    setRoleInput(nextRole);
+                    if (nextRole === 'admin') {
+                      setModulesInput([...ALL_APP_MODULES]);
+                    }
+                  }}
                   className="w-full rounded-xl border border-[#D8DCE4] bg-[#FAFBFD] px-3.5 py-2.5 text-sm text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
                 >
-                  <option value="user">Usuário — usa diagnóstico, matriz e roteiros próprios</option>
-                  <option value="admin">Administrador — também gerencia usuários autorizados</option>
+                  <option value="user">Usuário — acesso completo ou por etapa escolhida</option>
+                  <option value="admin">Administrador — acesso completo + gestão de usuários</option>
                 </select>
               </label>
+
+              {/* Stage Access Picker */}
+              <div className="space-y-2 border-t border-[#E4E6EC] pt-3.5 dark:border-[#242933]">
+                <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
+                  Escopo de liberação
+                </span>
+                {roleInput === 'admin' ? (
+                  <p className="rounded-xl border border-[#E4E6EC] bg-[#FAFBFD] px-3.5 py-2.5 text-xs text-[#525866] dark:border-[#242933] dark:bg-[#1B1F28] dark:text-[#94A3B8]">
+                    Administradores sempre recebem <strong>acesso completo</strong> às 4 etapas e ao painel de Usuários.
+                  </p>
+                ) : (
+                  <ModuleAccessPicker
+                    value={modulesInput}
+                    onChange={setModulesInput}
+                  />
+                )}
+              </div>
 
               <label className="block space-y-1.5">
                 <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
@@ -415,7 +678,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                   maxLength={300}
                   value={notesInput}
                   onChange={(e) => setNotesInput(e.target.value)}
-                  placeholder="Ex.: Equipe comercial Sul"
+                  placeholder="Ex.: Turma 2 · acesso inicial ao Diagnóstico"
                   className="w-full resize-y rounded-xl border border-[#D8DCE4] bg-[#FAFBFD] px-3.5 py-2.5 text-sm text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
                 />
               </label>
@@ -435,7 +698,11 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                 className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-lg bg-[#111318] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-50 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white"
               >
                 <UserCheck className="h-4 w-4" />
-                {submitting ? 'Salvando...' : 'Liberar acesso'}
+                {submitting
+                  ? 'Salvando...'
+                  : roleInput === 'admin' || isFullAccess(modulesInput)
+                    ? 'Liberar acesso completo'
+                    : `Liberar ${modulesInput.length} etapa${modulesInput.length === 1 ? '' : 's'}`}
               </button>
             </form>
           </div>
@@ -451,7 +718,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                   Solicitações de acesso
                 </h2>
                 <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  Pedidos enviados por pessoas que tentaram entrar com conta Google ainda não autorizada.
+                  Ao aprovar um pedido, escolha se libera todas as etapas ou apenas etapas específicas.
                 </p>
               </div>
               <span className="font-mono text-xs tabular-nums text-[#64748B] dark:text-[#94A3B8]">
@@ -471,6 +738,9 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
               <ul className="mt-4 divide-y divide-[#E4E6EC] dark:divide-[#242933]">
                 {sortedRequests.map((req) => {
                   const isBusy = busyKey === `req-${req.id}`;
+                  const reqMods = getRequestModules(req.id);
+                  const reqFull = isFullAccess(reqMods);
+
                   return (
                     <li key={req.id} className="space-y-3 py-4 first:pt-2 last:pb-0">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -514,6 +784,19 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                         </p>
                       )}
 
+                      {req.status === 'pending' && (
+                        <div className="rounded-xl border border-[#E4E6EC] bg-[#FAFBFD] p-3.5 dark:border-[#242933] dark:bg-[#181C24]">
+                          <div className="mb-2 text-[11px] font-medium text-[#525866] dark:text-[#94A3B8]">
+                            Etapas a liberar na aprovação:
+                          </div>
+                          <ModuleAccessPicker
+                            value={reqMods}
+                            onChange={(next) => setRequestModules(req.id, next)}
+                            compact
+                          />
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-2">
                         {req.status === 'pending' && (
                           <>
@@ -524,7 +807,9 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#111318] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-50 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white"
                             >
                               <Check className="h-3.5 w-3.5" />
-                              Aprovar como Usuário
+                              {reqFull
+                                ? 'Aprovar (Acesso completo)'
+                                : `Aprovar (${reqMods.length} etapa${reqMods.length === 1 ? '' : 's'})`}
                             </button>
                             <button
                               type="button"
@@ -572,7 +857,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                   Lista de usuários autorizados
                 </h2>
                 <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  Apenas e-mails com status Ativo podem abrir o painel principal.
+                  Alterações de etapas ou status entram em vigor em tempo real para o usuário.
                 </p>
               </div>
 
@@ -612,7 +897,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                       ·
                     </span>
                     <span className="text-[#111318] dark:text-[#E2E8F0]">
-                      Admin permanente
+                      Acesso completo permanente
                     </span>
                   </div>
                 </div>
@@ -633,6 +918,7 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                   const isBusy = busyKey === `user-${record.id}`;
                   const isCurrentSelf = normalizeEmail(record.email) === normalizedAdmin;
                   const confirmingDelete = confirmDeleteUserId === record.id;
+                  const editingModules = editingModulesUserId === record.id;
 
                   return (
                     <li key={record.id} className="space-y-2.5 py-4 last:pb-0">
@@ -676,14 +962,67 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
                         </div>
                       </div>
 
+                      {/* Inline Stage Access Summary */}
+                      <div className="font-mono text-xs text-[#525866] dark:text-[#CBD5E1]">
+                        {formatModulesSummary(record.allowedModules, record.role)}
+                      </div>
+
                       {record.notes && (
                         <p className="text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
                           {record.notes}
                         </p>
                       )}
 
+                      {/* Inline Expandable Stage Editor */}
+                      {editingModules && record.role === 'user' && (
+                        <div className="space-y-3 rounded-xl border border-[#DCE1EA] bg-[#FAFBFD] p-4 dark:border-[#2B3344] dark:bg-[#181C24]">
+                          <div className="text-xs font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                            Configurar etapas liberadas para {record.displayName || record.email}
+                          </div>
+                          <ModuleAccessPicker
+                            value={editingModulesDraft}
+                            onChange={setEditingModulesDraft}
+                          />
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleSaveUserModules(record)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[#111318] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-50 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Salvar etapas
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setEditingModulesUserId(null)}
+                              className="inline-flex min-h-[34px] items-center px-2.5 text-xs font-medium text-[#64748B] hover:text-[#111318] dark:text-[#94A3B8] dark:hover:text-white"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       {!isCurrentSelf && (
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {record.role === 'user' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleStartEditModules(record)}
+                              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                                editingModules
+                                  ? 'border-[#111318] bg-[#111318] text-white dark:border-[#F1F5F9] dark:bg-[#F1F5F9] dark:text-[#111318]'
+                                  : 'border-[#D8DCE4] bg-white text-[#111318] hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#E2E8F0] dark:hover:bg-[#252B37]'
+                              }`}
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                              {editingModules ? 'Fechar etapas' : 'Configurar etapas'}
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             disabled={isBusy}
