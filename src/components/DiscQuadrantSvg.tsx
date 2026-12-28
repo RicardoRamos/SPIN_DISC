@@ -74,7 +74,7 @@ export const DiscQuadrantSvg: React.FC<DiscQuadrantSvgProps> = ({
       <svg
         viewBox="0 0 660 392"
         role="group"
-        aria-label="Diagrama de quadrantes DISC com eixos Ativo versus Reflexivo e Tarefas versus Pessoas"
+        aria-label="Diagrama de quadrantes comportamentais com eixos Ativo versus Reflexivo e Tarefas versus Pessoas"
         className="mx-auto block h-auto w-full max-w-[640px] select-none"
       >
         <defs>

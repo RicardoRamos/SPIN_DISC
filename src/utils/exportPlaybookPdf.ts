@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { DISC_PROFILES } from '../data/discSpinData';
-import { SavedPlaybook } from '../types';
+import { BrandSettings, DEFAULT_BRAND_SETTINGS, SavedPlaybook } from '../types';
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -9,13 +9,13 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 function buildSafeSlug(clientName: string): string {
-  const normalized = (clientName || 'roteiro-disc-spin')
+  const normalized = (clientName || 'roteiro-reuniao')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return normalized || 'roteiro-disc-spin';
+  return normalized || 'roteiro-reuniao';
 }
 
 function formatDatePtBr(isoString: string): string {
@@ -27,9 +27,13 @@ function formatDatePtBr(isoString: string): string {
 }
 
 /**
- * Generates and downloads a formatted A4 PDF of the active DISC x SPIN sales playbook.
+ * Generates and downloads a formatted A4 PDF of the active consultative sales playbook.
  */
-export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
+export function exportPlaybookToPdf(
+  playbook: SavedPlaybook,
+  brand: BrandSettings = DEFAULT_BRAND_SETTINGS,
+): string {
+  const brandTitle = brand.brandName.trim() || DEFAULT_BRAND_SETTINGS.brandName;
   const profile = DISC_PROFILES[playbook.profile];
   const accentRgb = hexToRgb(profile.colors.hexLight);
 
@@ -66,11 +70,22 @@ export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
   doc.setFillColor(...accentRgb);
   doc.rect(0, 0, pageWidth, 3, 'F');
 
-  // Header Kicker & Metadata
+  // Header Kicker & Metadata (with optional uploaded logo)
+  let kickerOffsetX = marginX;
+  if (brand.logoDataUrl && brand.logoDataUrl.startsWith('data:image/')) {
+    try {
+      const format = brand.logoDataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      doc.addImage(brand.logoDataUrl, format, marginX, y - 5.2, 7, 7);
+      kickerOffsetX = marginX + 9.5;
+    } catch {
+      // Fall back to text-only header if image format cannot be embedded
+    }
+  }
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(100, 116, 139);
-  doc.text('DISC × SPIN  ·  ROTEIRO DE REUNIÃO CONSULTIVA', marginX, y);
+  doc.text(`${brandTitle.toUpperCase()}  ·  ROTEIRO DE REUNIÃO CONSULTIVA`, kickerOffsetX, y);
 
   const completedStages = profile.etapas.filter(
     (et) => playbook.stages[et.codigo]?.checked,
@@ -170,7 +185,7 @@ export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(100, 116, 139);
-  doc.text('ESTRUTURA SPIN SELLING CALIBRADA', marginX, y);
+  doc.text('ESTRUTURA DE PERGUNTAS CALIBRADA', marginX, y);
   y += 2.5;
   doc.setDrawColor(228, 230, 236);
   doc.setLineWidth(0.3);
@@ -415,7 +430,7 @@ export function exportPlaybookToPdf(playbook: SavedPlaybook): string {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
-    doc.text('DISC × SPIN — Guia Tático de Vendas Consultivas', marginX, pageHeight - 9.5);
+    doc.text(`${brandTitle} — Guia Tático de Vendas Consultivas`, marginX, pageHeight - 9.5);
     doc.text(`Página ${p} de ${totalPages}`, pageWidth - marginX, pageHeight - 9.5, {
       align: 'right',
     });

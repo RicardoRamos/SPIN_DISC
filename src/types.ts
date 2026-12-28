@@ -15,6 +15,16 @@ export const ALL_APP_MODULES: AppModuleKey[] = [
   'playbook',
 ];
 
+export interface BrandSettings {
+  brandName: string;
+  logoDataUrl: string | null;
+}
+
+export const DEFAULT_BRAND_SETTINGS: BrandSettings = {
+  brandName: 'Hub Consultivo',
+  logoDataUrl: null,
+};
+
 export const APP_MODULES_META: Array<{
   key: AppModuleKey;
   label: string;
@@ -23,15 +33,15 @@ export const APP_MODULES_META: Array<{
 }> = [
   {
     key: 'explorer',
-    label: 'Modelo DISC × SPIN',
-    shortLabel: 'Modelo',
-    description: 'Estudo do quadrante, motivadores e etapas SPIN por perfil.',
+    label: 'Guia de Perfis',
+    shortLabel: 'Guia de Perfis',
+    description: 'Estudo do quadrante, motivadores e etapas de condução por perfil.',
   },
   {
     key: 'matrix',
     label: 'Matriz Comparativa',
     shortLabel: 'Matriz',
-    description: 'Comparação lado a lado da intensidade de S, P, I e N.',
+    description: 'Comparação lado a lado da intensidade em cada etapa da reunião.',
   },
   {
     key: 'diagnostic',

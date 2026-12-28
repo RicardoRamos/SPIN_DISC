@@ -8,9 +8,11 @@ import {
   Send,
   XCircle,
 } from 'lucide-react';
-import { AccessRequestRecord } from '../types';
+import { AccessRequestRecord, BrandSettings } from '../types';
+import { BrandMark } from './BrandMark';
 
 interface AccessDeniedViewProps {
+  brand: BrandSettings;
   userEmail: string;
   userDisplayName: string;
   isRevoked: boolean;
@@ -21,6 +23,7 @@ interface AccessDeniedViewProps {
 }
 
 export const AccessDeniedView: React.FC<AccessDeniedViewProps> = ({
+  brand,
   userEmail,
   userDisplayName,
   isRevoked,
@@ -63,9 +66,7 @@ export const AccessDeniedView: React.FC<AccessDeniedViewProps> = ({
     <div className="flex min-h-screen flex-col bg-[#F7F8FA] text-[#111318] dark:bg-[#0D0F13] dark:text-[#EEF1F6]">
       <header className="border-b border-[#E4E6EC] bg-[#F7F8FA]/90 dark:border-[#20242E] dark:bg-[#0D0F13]/90">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
-          <span className="text-lg font-bold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0">
-            DISC × SPIN
-          </span>
+          <BrandMark brand={brand} />
 
           <button
             type="button"
@@ -103,7 +104,7 @@ export const AccessDeniedView: React.FC<AccessDeniedViewProps> = ({
               Você entrou com <strong className="font-semibold text-[#111318] dark:text-[#F1F5F9]">{userEmail}</strong>.{' '}
               {isRevoked
                 ? 'O administrador desativou a permissão desta conta. Fale com o responsável pela equipe para reativar seu acesso.'
-                : 'O acesso ao painel DISC × SPIN é restrito a usuários autorizados pelo administrador.'}
+                : 'O acesso ao painel completo é restrito a usuários autorizados pelo administrador.'}
             </p>
           </div>
 

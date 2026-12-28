@@ -43,7 +43,7 @@ const DIAGNOSTIC_STEPS = [
   {
     num: '03',
     title: 'Confirme e leve ao roteiro',
-    desc: 'Verifique o quadrante (e escolha a prioridade se houver empate) e clique em “Criar roteiro” para abrir as perguntas SPIN já calibradas.',
+    desc: 'Verifique o quadrante (e escolha a prioridade se houver empate) e clique em “Criar roteiro” para abrir as perguntas já calibradas.',
   },
 ];
 
@@ -113,7 +113,7 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
             Diagnóstico Rápido de Perfil do Cliente
           </h1>
           <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
-            Marque os sinais observados no seu prospect para mapear a posição real nos eixos DISC e gerar a estratégia SPIN recomendada.
+            Marque os sinais observados no seu prospect para mapear a posição real nos eixos comportamentais e gerar a estratégia de reunião recomendada.
           </p>
         </div>
 
@@ -445,7 +445,7 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
                 {/* SPIN Priority Summary */}
                 <div className="rounded-xl bg-[#F4F6F9] p-4 dark:bg-[#1C2029]">
                   <p className="text-xs font-semibold text-[#525866] dark:text-[#94A3B8]">
-                    Prioridade SPIN para {primaryProfile.nomeCurto}
+                    Prioridade das etapas para {primaryProfile.nomeCurto}
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2 font-mono text-xs">
                     {primaryProfile.etapas.map((et) => (
@@ -482,7 +482,7 @@ export const DiagnosticView: React.FC<DiagnosticViewProps> = ({
                     onClick={() => onApplyProfileToExplorer(primaryProfile.key)}
                     className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#111318] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap"
                   >
-                    Abrir fluxo SPIN
+                    Abrir guia do perfil
                     <ArrowRight className="h-4 w-4" />
                   </button>
                   <button

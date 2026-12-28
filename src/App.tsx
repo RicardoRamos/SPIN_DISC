@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LogOut, Moon, Sun } from 'lucide-react';
+import { Lock, LogIn, LogOut, Moon, Sun } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { DISC_PROFILES } from './data/discSpinData';
 import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from './firebase';
@@ -21,6 +21,8 @@ import {
   AppModuleKey,
   AppView,
   AuthorizedUserRecord,
+  BrandSettings,
+  DEFAULT_BRAND_SETTINGS,
   DiscKey,
   SavedPlaybook,
   SpinCode,
@@ -32,8 +34,12 @@ import { PlaybookView } from './components/PlaybookView';
 import { LandingView } from './components/LandingView';
 import { AccessDeniedView } from './components/AccessDeniedView';
 import { AdminAccessView } from './components/AdminAccessView';
+import { LockedModuleView } from './components/LockedModuleView';
+import { BrandMark } from './components/BrandMark';
 
 const STORAGE_KEY_THEME = 'disc_spin_theme_v1';
+const STORAGE_KEY_BRAND = 'app_brand_settings_v1';
+const TASTING_MODULE: AppModuleKey = 'diagnostic';
 
 function createDefaultPlaybook(
   profile: DiscKey = 'D',
@@ -77,16 +83,37 @@ function loadInitialDark(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
+function loadInitialBrand(): BrandSettings {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_BRAND);
+    if (!raw) return DEFAULT_BRAND_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<BrandSettings>;
+    return {
+      brandName:
+        typeof parsed.brandName === 'string' && parsed.brandName.trim().length > 0
+          ? parsed.brandName.trim()
+          : DEFAULT_BRAND_SETTINGS.brandName,
+      logoDataUrl:
+        typeof parsed.logoDataUrl === 'string' && parsed.logoDataUrl.startsWith('data:image/')
+          ? parsed.logoDataUrl
+          : null,
+    };
+  } catch {
+    return DEFAULT_BRAND_SETTINGS;
+  }
+}
+
 const BASE_NAV_ITEMS: Array<{ id: AppModuleKey; label: string }> = [
-  { id: 'explorer', label: 'Modelo DISC × SPIN' },
+  { id: 'explorer', label: 'Guia de Perfis' },
   { id: 'matrix', label: 'Matriz Comparativa' },
   { id: 'diagnostic', label: 'Diagnóstico' },
   { id: 'playbook', label: 'Roteiro' },
 ];
 
 export default function App() {
-  // Theme state
+  // Theme & Brand state
   const [isDark, setIsDark] = useState<boolean>(loadInitialDark);
+  const [brand, setBrand] = useState<BrandSettings>(loadInitialBrand);
 
   // Firebase Authentication & Authorization state
   const [authReady, setAuthReady] = useState<boolean>(false);
@@ -98,6 +125,7 @@ export default function App() {
   const [authRecord, setAuthRecord] = useState<AuthorizedUserRecord | null>(null);
   const [ownAccessRequest, setOwnAccessRequest] = useState<AccessRequestRecord | null>(null);
   const [viewingLanding, setViewingLanding] = useState<boolean>(false);
+  const [tastingActive, setTastingActive] = useState<boolean>(false);
 
   // Workspace navigation & domain state
   const [view, setView] = useState<AppView>('explorer');
@@ -122,6 +150,7 @@ export default function App() {
   const diagnosticTimerRef = useRef<number | null>(null);
   const loadedPlaybooksUidRef = useRef<string | null>(null);
   const loadedDiagnosticUidRef = useRef<string | null>(null);
+  const initialViewSyncedUidRef = useRef<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
   const clearPendingCloudTimers = useCallback(() => {
@@ -155,6 +184,17 @@ export default function App() {
     }
   }, [isDark]);
 
+  // Brand persistence & browser tab title sync
+  useEffect(() => {
+    const label = brand.brandName.trim() || DEFAULT_BRAND_SETTINGS.brandName;
+    document.title = `${label} — Guia Tático de Vendas Consultivas`;
+    try {
+      window.localStorage.setItem(STORAGE_KEY_BRAND, JSON.stringify(brand));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [brand]);
+
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
@@ -174,6 +214,7 @@ export default function App() {
         clearPendingCloudTimers();
         loadedPlaybooksUidRef.current = null;
         loadedDiagnosticUidRef.current = null;
+        initialViewSyncedUidRef.current = null;
         setAuthRecord(null);
         setAuthCheckReady(true);
         setOwnAccessRequest(null);
@@ -236,27 +277,42 @@ export default function App() {
     return [];
   }, [isAdmin, authRecord]);
 
+  // Visible unlocked stages (includes Diagnóstico tasting stage for guests & pending-approval accounts)
+  const unlockedModules = useMemo<AppModuleKey[]>(() => {
+    if (user && isAuthorized) return allowedModules;
+    if (!isRevoked) return [TASTING_MODULE];
+    return [];
+  }, [user, isAuthorized, allowedModules, isRevoked]);
+
   const canAccessModule = useCallback(
     (mod: AppModuleKey) => isAdmin || allowedModules.includes(mod),
     [isAdmin, allowedModules],
   );
 
-  const canAccessPlaybook = canAccessModule('playbook');
-  const canAccessDiagnostic = canAccessModule('diagnostic');
+  const isStageUnlockedInWorkspace = useCallback(
+    (mod: AppModuleKey) => unlockedModules.includes(mod),
+    [unlockedModules],
+  );
 
-  // Keep active view within the user's permitted stages in real time
+  const canAccessPlaybook = Boolean(user && isAuthorized && canAccessModule('playbook'));
+  const canAccessDiagnostic = Boolean(user && isAuthorized && canAccessModule('diagnostic'));
+
+  // Never allow non-admins to stay on Admin view
   useEffect(() => {
-    if (!isAuthorized) return;
-    if (view === 'admin') {
-      if (!isAdmin && allowedModules.length > 0) {
-        setView(allowedModules[0]);
-      }
-      return;
+    if (view === 'admin' && !isAdmin) {
+      setView(unlockedModules[0] ?? TASTING_MODULE);
     }
-    if (!allowedModules.includes(view) && allowedModules.length > 0) {
+  }, [view, isAdmin, unlockedModules]);
+
+  // On initial login of an authorized user, land them on their first permitted stage once
+  useEffect(() => {
+    if (!authReady || !authCheckReady || !user || !isAuthorized) return;
+    if (initialViewSyncedUidRef.current === user.uid) return;
+    initialViewSyncedUidRef.current = user.uid;
+    if (view !== 'admin' && !allowedModules.includes(view) && allowedModules.length > 0) {
       setView(allowedModules[0]);
     }
-  }, [view, isAdmin, isAuthorized, allowedModules]);
+  }, [authReady, authCheckReady, user, isAuthorized, allowedModules, view]);
 
   // Load existing access request when signed in and not yet authorized
   useEffect(() => {
@@ -358,15 +414,20 @@ export default function App() {
     };
   }, [authReady, authCheckReady, user, isAuthorized, canAccessDiagnostic, showFeedback]);
 
-  const navItems = useMemo<Array<{ id: AppView; label: string }>>(() => {
-    const visibleModules = BASE_NAV_ITEMS.filter((item) =>
-      allowedModules.includes(item.id),
-    );
-    if (isAdmin) {
-      return [...visibleModules, { id: 'admin', label: 'Usuários' }];
+  // Always show all 4 stages so locked stages display a padlock and act as upgrade triggers
+  const navItems = useMemo<
+    Array<{ id: AppView; label: string; locked: boolean }>
+  >(() => {
+    const stageItems = BASE_NAV_ITEMS.map((item) => ({
+      id: item.id as AppView,
+      label: item.label,
+      locked: !unlockedModules.includes(item.id),
+    }));
+    if (user && isAdmin) {
+      return [...stageItems, { id: 'admin', label: 'Usuários', locked: false }];
     }
-    return visibleModules;
-  }, [allowedModules, isAdmin]);
+    return stageItems;
+  }, [unlockedModules, user, isAdmin]);
 
   // Auth actions
   const handleSignIn = async () => {
@@ -418,10 +479,12 @@ export default function App() {
     clearPendingCloudTimers();
     loadedPlaybooksUidRef.current = null;
     loadedDiagnosticUidRef.current = null;
+    initialViewSyncedUidRef.current = null;
     try {
       await signOut(auth);
       setView('explorer');
       setViewingLanding(false);
+      setTastingActive(false);
       setPlaybooks([createDefaultPlaybook('D', 1)]);
       setDiagnosticState({ answers: {}, preferredTieProfile: null });
     } catch {
@@ -480,7 +543,7 @@ export default function App() {
 
   const handleCreatePlaybook = (profileKey?: DiscKey, contextNote?: string) => {
     if (!canAccessPlaybook) {
-      showFeedback('A etapa Roteiro não está liberada para sua conta.');
+      setView('playbook');
       return;
     }
     const targetProfile = profileKey ?? selectedProfile;
@@ -504,7 +567,7 @@ export default function App() {
 
   const handleOpenPlaybookForProfile = (profileKey: DiscKey) => {
     if (!canAccessPlaybook) {
-      showFeedback('A etapa Roteiro não está liberada para sua conta.');
+      setView('playbook');
       return;
     }
     const matching = playbooks.find((pb) => pb.profile === profileKey);
@@ -559,7 +622,7 @@ export default function App() {
     question: string,
   ) => {
     if (!canAccessPlaybook) {
-      showFeedback('A etapa Roteiro não está liberada para sua conta.');
+      setView('playbook');
       return;
     }
     const targetIdx = playbooks.findIndex((p) => p.id === activePlaybookId);
@@ -632,8 +695,8 @@ export default function App() {
   };
 
   const handleInspectFromMatrix = (profile: DiscKey, stageIdx = 0) => {
-    if (!canAccessModule('explorer')) {
-      showFeedback('A etapa Modelo DISC × SPIN não está liberada para sua conta.');
+    if (!isStageUnlockedInWorkspace('explorer')) {
+      setView('explorer');
       return;
     }
     setSelectedProfile(profile);
@@ -642,8 +705,8 @@ export default function App() {
   };
 
   const handleApplyFromDiagnostic = (profile: DiscKey) => {
-    if (!canAccessModule('explorer')) {
-      showFeedback('A etapa Modelo DISC × SPIN não está liberada para sua conta.');
+    if (!isStageUnlockedInWorkspace('explorer')) {
+      setView('explorer');
       return;
     }
     setSelectedProfile(profile);
@@ -651,12 +714,18 @@ export default function App() {
     setView('explorer');
   };
 
+  const handleStartFreeTasting = () => {
+    setTastingActive(true);
+    setViewingLanding(false);
+    setView(TASTING_MODULE);
+  };
+
   // 1. Initial authentication / allowlist verification loading screen
   if (!authReady || (user && !authCheckReady)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F8FA] px-4 text-[#111318] dark:bg-[#0D0F13] dark:text-[#EEF1F6]">
-        <div className="space-y-2 text-center">
-          <div className="text-lg font-bold tracking-tight">DISC × SPIN</div>
+        <div className="flex flex-col items-center gap-2.5 text-center">
+          <BrandMark brand={brand} />
           <p className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
             Verificando credenciais de acesso...
           </p>
@@ -665,13 +734,15 @@ export default function App() {
     );
   }
 
-  // 2. Public Landing Page (signed out OR explicitly opened via "Apresentação")
-  if (!user || viewingLanding) {
+  // 2. Public Landing Page (signed out & not tasting, OR explicitly opened via "Apresentação")
+  if ((!user && !tastingActive) || viewingLanding) {
     return (
       <LandingView
+        brand={brand}
         isDark={isDark}
         onToggleDark={() => setIsDark((d) => !d)}
         onSignIn={handleSignIn}
+        onTryFreeTasting={handleStartFreeTasting}
         isSigningIn={isSigningIn}
         authError={authError}
         isAuthorizedSession={Boolean(user && isAuthorized)}
@@ -680,13 +751,14 @@ export default function App() {
     );
   }
 
-  // 3. Authenticated but not authorized (or suspended)
-  if (!isAuthorized) {
+  // 3. Explicitly suspended accounts remain blocked on AccessDeniedView
+  if (user && isRevoked) {
     return (
       <AccessDeniedView
+        brand={brand}
         userEmail={user.email ?? 'conta sem e-mail'}
         userDisplayName={user.displayName ?? ''}
-        isRevoked={isRevoked}
+        isRevoked={true}
         existingRequest={ownAccessRequest}
         onSubmitRequest={handleSubmitAccessRequest}
         onSignOut={handleSignOut}
@@ -695,22 +767,31 @@ export default function App() {
     );
   }
 
-  // 4. Authorized DISC × SPIN Workspace
+  const lockedMode: 'guest' | 'pending_auth' | 'partial_access' = !user
+    ? 'guest'
+    : !isAuthorized
+      ? 'pending_auth'
+      : 'partial_access';
+
+  const lockedModuleKey: AppModuleKey | null =
+    view !== 'admin' && !isStageUnlockedInWorkspace(view) ? view : null;
+
+  // 4. Workspace (Full Access, Partial Access with Padlocks, or Free Tasting Mode)
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F8FA] text-[#111318] transition-colors duration-150 dark:bg-[#0D0F13] dark:text-[#EEF1F6]">
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 border-b border-[#E4E6EC] bg-[#F7F8FA]/90 backdrop-blur-md dark:border-[#20242E] dark:bg-[#0D0F13]/90">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
-          {/* Zone 1: Single-element brand wordmark */}
+          {/* Zone 1: Single-element brand mark */}
           <button
             type="button"
-            onClick={() => setView(allowedModules[0] ?? 'explorer')}
-            className="text-lg font-bold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0"
+            onClick={() => setView(unlockedModules[0] ?? TASTING_MODULE)}
+            className="shrink-0 transition-opacity hover:opacity-85"
           >
-            DISC × SPIN
+            <BrandMark brand={brand} />
           </button>
 
-          {/* Zone 2: Concise single-line text nav links */}
+          {/* Zone 2: Concise single-line text nav links with padlocks on locked stages */}
           <nav
             aria-label="Navegação principal"
             className="hidden items-center gap-6 md:flex"
@@ -722,27 +803,68 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setView(item.id)}
-                  className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  title={
+                    item.locked
+                      ? `${item.label} — requer liberação`
+                      : item.label
+                  }
+                  className={`inline-flex items-center gap-1.5 py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'text-[#111318] underline decoration-2 underline-offset-8 dark:text-white'
-                      : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
+                      : item.locked
+                        ? 'text-[#64748B] hover:text-[#111318] dark:text-[#7B8494] dark:hover:text-white'
+                        : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.locked && (
+                    <Lock
+                      className="h-3.5 w-3.5 shrink-0 opacity-75"
+                      aria-label="Etapa bloqueada"
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action (only when Roteiro is enabled) */}
+          {/* Zone 3: 1 contextual primary action */}
           <div className="shrink-0">
-            {canAccessPlaybook && (
+            {canAccessPlaybook ? (
               <button
                 type="button"
                 onClick={() => handleCreatePlaybook()}
                 className="inline-flex min-h-[38px] items-center justify-center rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
               >
                 Novo roteiro
+              </button>
+            ) : !user ? (
+              <button
+                type="button"
+                disabled={isSigningIn}
+                onClick={() => void handleSignIn()}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-60 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                {isSigningIn ? 'Entrando...' : 'Entrar com Google'}
+              </button>
+            ) : !isAuthorized ? (
+              <button
+                type="button"
+                onClick={() => setView('playbook')}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Solicitar acesso
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setView('playbook')}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+              >
+                <Lock className="h-3.5 w-3.5 opacity-75" />
+                Roteiro bloqueado
               </button>
             )}
           </div>
@@ -760,13 +882,16 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setView(item.id)}
-                className={`py-1 text-xs font-medium whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1 py-1 text-xs font-medium whitespace-nowrap shrink-0 ${
                   active
                     ? 'text-[#111318] underline decoration-2 underline-offset-4 dark:text-white'
-                    : 'text-[#525866] dark:text-[#9CA3AF]'
+                    : item.locked
+                      ? 'text-[#64748B] dark:text-[#7B8494]'
+                      : 'text-[#525866] dark:text-[#9CA3AF]'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {item.locked && <Lock className="h-3 w-3 shrink-0 opacity-75" />}
               </button>
             );
           })}
@@ -775,62 +900,85 @@ export default function App() {
 
       {/* Main Content Container */}
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        {view === 'explorer' && canAccessModule('explorer') && (
-          <ExplorerView
-            selectedProfile={selectedProfile}
-            onSelectProfile={setSelectedProfile}
-            activeStepIdx={activeStepIdx}
-            onSelectStep={setActiveStepIdx}
-            isDark={isDark}
-            onAddQuestionToPlaybook={handleAddQuestionToPlaybook}
-            onOpenPlaybook={handleOpenPlaybookForProfile}
-            onNotify={showFeedback}
+        {lockedModuleKey ? (
+          <LockedModuleView
+            moduleKey={lockedModuleKey}
+            mode={lockedMode}
+            unlockedModules={unlockedModules}
+            onGoToUnlockedModule={(mod) => setView(mod)}
+            onSignIn={handleSignIn}
+            isSigningIn={isSigningIn}
+            authError={authError}
+            userEmail={user?.email ?? ''}
+            userDisplayName={user?.displayName ?? ''}
+            existingRequest={ownAccessRequest}
+            onSubmitRequest={handleSubmitAccessRequest}
           />
-        )}
+        ) : (
+          <>
+            {view === 'explorer' && isStageUnlockedInWorkspace('explorer') && (
+              <ExplorerView
+                selectedProfile={selectedProfile}
+                onSelectProfile={setSelectedProfile}
+                activeStepIdx={activeStepIdx}
+                onSelectStep={setActiveStepIdx}
+                isDark={isDark}
+                onAddQuestionToPlaybook={handleAddQuestionToPlaybook}
+                onOpenPlaybook={handleOpenPlaybookForProfile}
+                onNotify={showFeedback}
+              />
+            )}
 
-        {view === 'matrix' && canAccessModule('matrix') && (
-          <MatrixView
-            selectedProfile={selectedProfile}
-            onInspectProfile={handleInspectFromMatrix}
-          />
-        )}
+            {view === 'matrix' && isStageUnlockedInWorkspace('matrix') && (
+              <MatrixView
+                selectedProfile={selectedProfile}
+                onInspectProfile={handleInspectFromMatrix}
+              />
+            )}
 
-        {view === 'diagnostic' && canAccessModule('diagnostic') && (
-          <DiagnosticView
-            isDark={isDark}
-            answers={diagnosticState.answers}
-            preferredTieProfile={diagnosticState.preferredTieProfile}
-            onSelectOption={handleSelectDiagnosticOption}
-            onSelectTieProfile={handleSelectDiagnosticTieProfile}
-            onReset={handleResetDiagnostic}
-            onApplyProfileToExplorer={handleApplyFromDiagnostic}
-            onCreatePlaybookForProfile={(p, note) => handleCreatePlaybook(p, note)}
-          />
-        )}
+            {view === 'diagnostic' && isStageUnlockedInWorkspace('diagnostic') && (
+              <DiagnosticView
+                isDark={isDark}
+                answers={diagnosticState.answers}
+                preferredTieProfile={diagnosticState.preferredTieProfile}
+                onSelectOption={handleSelectDiagnosticOption}
+                onSelectTieProfile={handleSelectDiagnosticTieProfile}
+                onReset={handleResetDiagnostic}
+                onApplyProfileToExplorer={handleApplyFromDiagnostic}
+                onCreatePlaybookForProfile={(p, note) =>
+                  handleCreatePlaybook(p, note)
+                }
+              />
+            )}
 
-        {view === 'playbook' &&
-          canAccessPlaybook &&
-          (cloudDataLoading ? (
-            <div className="rounded-2xl border border-[#E4E6EC] bg-white p-8 text-center text-sm text-[#64748B] dark:border-[#242933] dark:bg-[#15181E] dark:text-[#94A3B8]">
-              Carregando seus roteiros salvos na nuvem...
-            </div>
-          ) : (
-            <PlaybookView
-              playbooks={playbooks}
-              activePlaybookId={activePlaybookId}
-              onSelectPlaybook={setActivePlaybookId}
-              onCreatePlaybook={handleCreatePlaybook}
-              onUpdatePlaybook={handleUpdatePlaybook}
-              onDeletePlaybook={handleDeletePlaybook}
-              onNotify={showFeedback}
-            />
-          ))}
+            {view === 'playbook' &&
+              canAccessPlaybook &&
+              (cloudDataLoading ? (
+                <div className="rounded-2xl border border-[#E4E6EC] bg-white p-8 text-center text-sm text-[#64748B] dark:border-[#242933] dark:bg-[#15181E] dark:text-[#94A3B8]">
+                  Carregando seus roteiros salvos na nuvem...
+                </div>
+              ) : (
+                <PlaybookView
+                  brand={brand}
+                  playbooks={playbooks}
+                  activePlaybookId={activePlaybookId}
+                  onSelectPlaybook={setActivePlaybookId}
+                  onCreatePlaybook={handleCreatePlaybook}
+                  onUpdatePlaybook={handleUpdatePlaybook}
+                  onDeletePlaybook={handleDeletePlaybook}
+                  onNotify={showFeedback}
+                />
+              ))}
 
-        {view === 'admin' && isAdmin && (
-          <AdminAccessView
-            currentAdminEmail={normalizedUserEmail}
-            onNotify={showFeedback}
-          />
+            {view === 'admin' && isAdmin && (
+              <AdminAccessView
+                currentAdminEmail={normalizedUserEmail}
+                brand={brand}
+                onUpdateBrand={setBrand}
+                onNotify={showFeedback}
+              />
+            )}
+          </>
         )}
       </main>
 
@@ -845,21 +993,35 @@ export default function App() {
         </div>
       )}
 
-      {/* Quiet Footer with Account Info, Presentation Link, Sign Out & Theme Switch */}
+      {/* Quiet Footer with Account/Tasting Info, Presentation Link, Sign In/Out & Theme Switch */}
       <footer className="mt-auto border-t border-[#E4E6EC] dark:border-[#20242E]">
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#64748B] dark:text-[#94A3B8] sm:flex-row sm:items-center sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[#111318] dark:text-[#E2E8F0]">
-              {normalizedUserEmail}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
-              {isAdmin
-                ? 'Administrador'
-                : allowedModules.length === ALL_APP_MODULES.length
-                  ? 'Acesso completo'
-                  : `${allowedModules.length}/4 etapas liberadas`}
-            </span>
+            {user ? (
+              <>
+                <span className="font-mono text-[#111318] dark:text-[#E2E8F0]">
+                  {normalizedUserEmail}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isAdmin
+                    ? 'Administrador'
+                    : !isAuthorized
+                      ? 'Degustação · aguardando aprovação'
+                      : allowedModules.length === ALL_APP_MODULES.length
+                        ? 'Acesso completo'
+                        : `${allowedModules.length}/4 etapas liberadas`}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-mono text-[#111318] dark:text-[#E2E8F0]">
+                  Modo degustação
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>Diagnóstico aberto (1/4 etapas)</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <button
               type="button"
@@ -889,14 +1051,26 @@ export default function App() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#525866] transition-colors hover:bg-[#F1F3F6] hover:text-[#111318] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#9CA3AF] dark:hover:bg-[#1E232E] dark:hover:text-white whitespace-nowrap shrink-0"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sair
-            </button>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#525866] transition-colors hover:bg-[#F1F3F6] hover:text-[#111318] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#9CA3AF] dark:hover:bg-[#1E232E] dark:hover:text-white whitespace-nowrap shrink-0"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sair
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSigningIn}
+                onClick={() => void handleSignIn()}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] disabled:opacity-60 dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Entrar
+              </button>
+            )}
           </div>
         </div>
       </footer>

@@ -72,19 +72,19 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
   return (
     <div className="space-y-10">
       {/* Unified Profile Selector Bar */}
-      <section aria-label="Seletor de perfil comportamental DISC" className="space-y-4">
+      <section aria-label="Seletor de perfil comportamental" className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-[#111318] dark:text-[#F1F5F9] sm:text-3xl [text-wrap:balance]">
-              Modelo DISC integrado ao SPIN Selling
+              Guia de Perfis e Condução Consultiva
             </h1>
             <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
-              Selecione um quadrante comportamental para calibrar imediatamente a abordagem, a intensidade de cada etapa SPIN e as perguntas de descoberta.
+              Selecione um quadrante comportamental para calibrar imediatamente a abordagem, a intensidade de cada etapa da reunião e as perguntas de descoberta.
             </p>
           </div>
           <div
             role="radiogroup"
-            aria-label="Selecionar perfil DISC"
+            aria-label="Selecionar perfil comportamental"
             className="inline-grid grid-cols-2 gap-1.5 rounded-xl bg-[#ECEEF2] p-1 dark:bg-[#181C24] sm:flex sm:items-center"
           >
             {DISC_ORDER.map((key) => {
@@ -116,14 +116,14 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
 
       {/* Two-Zone Behavioral Explorer: Quadrant (Left) + Profile Dossier (Right) */}
       <section
-        aria-label="Quadrante Comportamental DISC e perfil selecionado"
+        aria-label="Quadrante Comportamental e perfil selecionado"
         className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12"
       >
-        {/* Left Zone: Interactive 2D DISC Quadrant */}
+        {/* Left Zone: Interactive 2D Behavioral Quadrant */}
         <div className="flex flex-col justify-between rounded-2xl border border-[#E4E6EC] bg-white p-6 dark:border-[#242933] dark:bg-[#15181E] lg:col-span-6">
           <div className="mb-4 flex items-baseline justify-between gap-4">
             <h2 className="text-base font-semibold text-[#111318] dark:text-[#F1F5F9]">
-              Quadrante Comportamental DISC
+              Quadrante Comportamental
             </h2>
             <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
               Clique para alternar
@@ -230,13 +230,13 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
 
       {/* Focal Tactical Stage: SPIN Selling × Selected DISC Profile */}
       <section
-        aria-label="Fluxo tático SPIN Selling adaptado ao perfil DISC"
+        aria-label="Fluxo tático de perguntas adaptado ao perfil comportamental"
         className="rounded-2xl border border-[#E4E6EC] bg-white p-6 dark:border-[#242933] dark:bg-[#15181E] sm:p-8"
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
           <div>
             <h2 className="text-xl font-semibold tracking-tight text-[#111318] dark:text-[#F1F5F9]">
-              Fluxo SPIN Selling para {profile.nomeSpin}
+              Fluxo de Perguntas para {profile.nomeSpin}
             </h2>
             <p className="mt-0.5 text-sm text-[#525866] dark:text-[#9CA3AF]">
               Ritmo recomendado: {profile.ritmo_geral}

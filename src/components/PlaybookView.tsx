@@ -14,11 +14,12 @@ import {
 } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
 import { getContextualSmartTip } from '../data/smartStageTips';
-import { DiscKey, PlaybookQaEntry, SavedPlaybook, SpinCode } from '../types';
+import { BrandSettings, DiscKey, PlaybookQaEntry, SavedPlaybook, SpinCode } from '../types';
 import { copyToClipboard } from '../utils/clipboard';
 import { exportPlaybookToPdf } from '../utils/exportPlaybookPdf';
 
 interface PlaybookViewProps {
+  brand: BrandSettings;
   playbooks: SavedPlaybook[];
   activePlaybookId: string;
   onSelectPlaybook: (id: string) => void;
@@ -29,6 +30,7 @@ interface PlaybookViewProps {
 }
 
 export const PlaybookView: React.FC<PlaybookViewProps> = ({
+  brand,
   playbooks,
   activePlaybookId,
   onSelectPlaybook,
@@ -178,10 +180,10 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
 
   const buildPlainTextScript = (): string => {
     const lines: string[] = [
-      `ROTEIRO DE REUNIÃO — DISC × SPIN`,
+      `ROTEIRO DE REUNIÃO CONSULTIVA — ${brand.brandName.toUpperCase()}`,
       `Cliente: ${active.clientName || 'Sem nome'}`,
       `Empresa: ${active.company || 'Não informada'}`,
-      `Perfil DISC: ${profile.nomeCompleto} (${profile.eixo})`,
+      `Perfil comportamental: ${profile.nomeCompleto} (${profile.eixo})`,
       `Ritmo recomendado: ${profile.ritmo_geral}`,
       `Como lidar: ${profile.comoLidar}`,
       ``,
@@ -241,13 +243,13 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const normalized = (active.clientName || 'roteiro-disc-spin')
+    const normalized = (active.clientName || 'roteiro-reuniao')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
-    const safeName = normalized || 'roteiro-disc-spin';
+    const safeName = normalized || 'roteiro-reuniao';
     link.href = url;
     link.download = `${safeName}-${active.profile}.txt`;
     document.body.appendChild(link);
@@ -258,7 +260,7 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
 
   const handleExportPdf = () => {
     try {
-      const filename = exportPlaybookToPdf(active);
+      const filename = exportPlaybookToPdf(active, brand);
       setExportedPdf(true);
       onNotify?.(`PDF exportado: ${filename}`);
       window.setTimeout(() => setExportedPdf(false), 1800);
@@ -276,7 +278,7 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
             Roteiro de Reunião Consultiva
           </h1>
           <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
-            Prepare perguntas sob medida para o perfil DISC do decisor, registre anotações durante a chamada e exporte o resumo estruturado.
+            Prepare perguntas sob medida para o perfil do decisor, registre anotações durante a chamada e exporte o resumo estruturado.
           </p>
         </div>
 
@@ -471,11 +473,11 @@ export const PlaybookView: React.FC<PlaybookViewProps> = ({
 
             <div className="mt-5 space-y-2">
               <span className="block text-xs font-medium text-[#525866] dark:text-[#94A3B8]">
-                Perfil DISC do decisor
+                Perfil comportamental do decisor
               </span>
               <div
                 role="radiogroup"
-                aria-label="Selecionar perfil DISC do roteiro"
+                aria-label="Selecionar perfil comportamental do roteiro"
                 className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#ECEEF2] p-1 dark:bg-[#1B1F28] sm:grid-cols-4"
               >
                 {DISC_ORDER.map((k) => {

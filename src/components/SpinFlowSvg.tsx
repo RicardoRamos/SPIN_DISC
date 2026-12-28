@@ -58,7 +58,7 @@ export const SpinFlowSvg: React.FC<SpinFlowSvgProps> = ({
       <svg
         viewBox="0 0 680 140"
         role="group"
-        aria-label="Fluxo SPIN Selling: Situação, Problema, Implicação e Necessidade de Solução"
+        aria-label="Fluxo de etapas da reunião: Situação, Problema, Implicação e Necessidade de Solução"
         className="mx-auto block h-auto w-full max-w-[760px] select-none"
       >
         <defs>

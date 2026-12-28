@@ -9,13 +9,16 @@ import {
   Sun,
 } from 'lucide-react';
 import { DISC_ORDER, DISC_PROFILES } from '../data/discSpinData';
-import { DiscKey } from '../types';
+import { BrandSettings, DiscKey } from '../types';
+import { BrandMark } from './BrandMark';
 import { DiscQuadrantSvg } from './DiscQuadrantSvg';
 
 interface LandingViewProps {
+  brand: BrandSettings;
   isDark: boolean;
   onToggleDark: () => void;
   onSignIn: () => Promise<void>;
+  onTryFreeTasting: () => void;
   isSigningIn: boolean;
   authError: string | null;
   isAuthorizedSession?: boolean;
@@ -33,7 +36,7 @@ const DIAGNOSTIC_WORKFLOW = [
   },
   {
     num: '02',
-    title: 'Leia a posição nos 2 eixos DISC',
+    title: 'Leia a posição nos 2 eixos comportamentais',
     summary:
       'Cada resposta posiciona o cliente nos eixos Ativo × Reflexivo (ritmo e velocidade de decisão) e Tarefas × Pessoas (foco em metas/dados ou relacionamento/equipe).',
     detail:
@@ -41,7 +44,7 @@ const DIAGNOSTIC_WORKFLOW = [
   },
   {
     num: '03',
-    title: 'Gere o roteiro SPIN já calibrado',
+    title: 'Gere o roteiro de reunião já calibrado',
     summary:
       'Com um clique, o diagnóstico cria um roteiro de reunião com a intensidade recomendada para Situação, Problema, Implicação e Necessidade de Solução.',
     detail:
@@ -54,21 +57,21 @@ const CORE_CAPABILITIES = [
     num: '01',
     title: 'Diagnóstico Comportamental ao Vivo',
     description:
-      'Questionário objetivo de 6 sinais observáveis com mapeamento instantâneo no quadrante DISC, leitura de eixos e detecção transparente de empates.',
+      'Questionário objetivo de 6 sinais observáveis com mapeamento instantâneo no quadrante comportamental, leitura de eixos e detecção transparente de empates.',
     span: 'lg:col-span-7',
   },
   {
     num: '02',
-    title: 'Explorador DISC × SPIN',
+    title: 'Guia de Perfis e Condução',
     description:
-      'Estude motivadores, estilo de comunicação e o fluxo SPIN completo com variações de perguntas prontas para cada perfil.',
+      'Estude motivadores, estilo de comunicação e o fluxo completo de descoberta com variações de perguntas prontas para cada perfil.',
     span: 'lg:col-span-5',
   },
   {
     num: '03',
     title: 'Matriz Comparativa por Etapa',
     description:
-      'Compare lado a lado onde concentrar energia em S, P, I e N conforme o perfil do decisor e quais erros evitar em cada fase.',
+      'Compare lado a lado onde concentrar energia em Situação, Problema, Implicação e Solução conforme o perfil do decisor e quais erros evitar em cada fase.',
     span: 'lg:col-span-5',
   },
   {
@@ -81,9 +84,11 @@ const CORE_CAPABILITIES = [
 ];
 
 export const LandingView: React.FC<LandingViewProps> = ({
+  brand,
   isDark,
   onToggleDark,
   onSignIn,
+  onTryFreeTasting,
   isSigningIn,
   authError,
   isAuthorizedSession = false,
@@ -105,12 +110,12 @@ export const LandingView: React.FC<LandingViewProps> = ({
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 border-b border-[#E4E6EC] bg-[#F7F8FA]/90 backdrop-blur-md dark:border-[#20242E] dark:bg-[#0D0F13]/90">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
-          {/* Zone 1: Single-element brand wordmark */}
+          {/* Zone 1: Single-element brand mark */}
           <a
             href="#inicio"
-            className="text-lg font-bold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0"
+            className="shrink-0 transition-opacity hover:opacity-85"
           >
-            DISC × SPIN
+            <BrandMark brand={brand} />
           </a>
 
           {/* Zone 2: 4 concise single-line text nav links */}
@@ -180,7 +185,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 className="font-semibold tracking-tight text-[#111318] dark:text-[#F8FAFC] [text-wrap:balance]"
                 style={{ fontSize: 'clamp(2.15rem, 4vw, 3.25rem)', lineHeight: 1.12 }}
               >
-                Identifique o perfil DISC do cliente e conduza reuniões SPIN sob medida.
+                Identifique o perfil do cliente e conduza reuniões sob medida.
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
                 Uma ferramenta prática para equipes comerciais lerem o estilo de decisão de cada prospect em poucos minutos, calibrarem a intensidade das perguntas de Situação, Problema, Implicação e Solução e prepararem roteiros prontos para a chamada.
@@ -188,7 +193,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             </div>
 
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   disabled={isSigningIn}
@@ -197,7 +202,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 >
                   {isAuthorizedSession ? (
                     <>
-                      Ir para o painel DISC × SPIN
+                      Ir para o painel
                       <ArrowRight className="h-4 w-4" />
                     </>
                   ) : (
@@ -207,12 +212,22 @@ export const LandingView: React.FC<LandingViewProps> = ({
                     </>
                   )}
                 </button>
+                {!isAuthorizedSession && (
+                  <button
+                    type="button"
+                    onClick={onTryFreeTasting}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#D8DCE4] bg-white px-5 py-2.5 text-sm font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+                  >
+                    Testar diagnóstico grátis
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
                 <a
                   href="#como-diagnosticar"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-[#525866] underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-medium text-[#525866] underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white whitespace-nowrap"
                 >
-                  Ver como usar o diagnóstico
-                  <ArrowDown className="h-4 w-4" />
+                  Como funciona o diagnóstico
+                  <ArrowDown className="h-3.5 w-3.5" />
                 </a>
               </div>
 
@@ -240,7 +255,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="flex items-baseline justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-[#111318] dark:text-[#F1F5F9]">
-                  Experimente o quadrante DISC
+                  Experimente o quadrante comportamental
                 </h2>
                 <p className="mt-0.5 text-xs text-[#64748B] dark:text-[#94A3B8]">
                   Clique em qualquer quadrante para ver como a abordagem muda
@@ -341,7 +356,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                       </p>
                     </div>
                     <div className="border-t border-[#E4E6EC] pt-3 font-mono text-[11px] text-[#525866] dark:border-[#242933] dark:text-[#94A3B8]">
-                      Foco máximo SPIN:{' '}
+                      Foco máximo nas etapas:{' '}
                       <strong className="font-semibold text-[#111318] dark:text-[#E2E8F0]">
                         {highStages}
                       </strong>
@@ -464,31 +479,42 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 Acesso liberado para membros autorizados da equipe.
               </h2>
               <p className="text-sm leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
-                Faça login com sua conta Google. Se o seu e-mail ainda não estiver na lista de autorizados, você poderá enviar uma solicitação de acesso diretamente ao administrador e acompanhar a liberação.
+                Experimente gratuitamente a etapa de <strong>Diagnóstico</strong> sem cadastro, ou entre com sua conta Google para solicitar liberação por etapa ou acesso completo ao Guia de Perfis, Matriz Comparativa e Roteiro com PDF.
               </p>
             </div>
 
             <div className="flex flex-col items-start gap-2.5 shrink-0 md:items-end">
-              <button
-                type="button"
-                disabled={isSigningIn}
-                onClick={handlePrimaryAction}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#111318] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-60 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
-              >
-                {isAuthorizedSession ? (
-                  <>
-                    Acessar plataforma
-                    <ArrowRight className="h-4 w-4" />
-                  </>
-                ) : (
-                  <>
-                    <Lock className="h-4 w-4" />
-                    {isSigningIn ? 'Entrando...' : 'Entrar com Google'}
-                  </>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {!isAuthorizedSession && (
+                  <button
+                    type="button"
+                    onClick={onTryFreeTasting}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#D8DCE4] bg-white px-4 py-2.5 text-sm font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#E2E8F0] dark:hover:bg-[#252B37] whitespace-nowrap shrink-0"
+                  >
+                    Testar diagnóstico grátis
+                  </button>
                 )}
-              </button>
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={handlePrimaryAction}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#111318] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-60 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
+                >
+                  {isAuthorizedSession ? (
+                    <>
+                      Acessar plataforma
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-4 w-4" />
+                      {isSigningIn ? 'Entrando...' : 'Entrar com Google'}
+                    </>
+                  )}
+                </button>
+              </div>
               <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                Roteiros e diagnósticos sincronizados na sua conta
+                Diagnóstico aberto para degustação · Demais etapas por liberação
               </span>
             </div>
           </div>
@@ -499,9 +525,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
       <footer className="mt-auto border-t border-[#E4E6EC] dark:border-[#20242E]">
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#64748B] dark:text-[#94A3B8] sm:flex-row sm:items-center sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span>Modelo Comportamental DISC</span>
+            <span>{brand.brandName}</span>
             <span aria-hidden="true">·</span>
-            <span>Metodologia SPIN Selling</span>
+            <span>Leitura Comportamental e Vendas Consultivas</span>
           </div>
 
           <button

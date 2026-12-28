@@ -28,16 +28,16 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
       {/* Header */}
       <section className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight text-[#111318] dark:text-[#F1F5F9] sm:text-3xl [text-wrap:balance]">
-          Matriz Comparativa DISC × SPIN
+          Matriz Comparativa de Perfis e Etapas
         </h1>
         <p className="max-w-3xl text-[15px] leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
-          Compare lado a lado onde concentrar energia em cada etapa do SPIN Selling conforme o perfil comportamental do decisor.
+          Compare lado a lado onde concentrar energia em cada etapa da condução comercial conforme o perfil comportamental do decisor.
         </p>
       </section>
 
       {/* Intensity Overview Table */}
       <section
-        aria-label="Tabela comparativa de intensidades SPIN por perfil DISC"
+        aria-label="Tabela comparativa de intensidades por perfil comportamental"
         className="overflow-hidden rounded-2xl border border-[#E4E6EC] bg-white dark:border-[#242933] dark:bg-[#15181E]"
       >
         <div className="border-b border-[#E4E6EC] px-6 py-4 dark:border-[#242933]">
@@ -50,7 +50,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
           <table className="w-full min-w-[740px] border-collapse text-left">
             <thead>
               <tr className="border-b border-[#E4E6EC] bg-[#F8FAFC] text-xs font-semibold text-[#525866] dark:border-[#242933] dark:bg-[#191D26] dark:text-[#94A3B8]">
-                <th className="px-6 py-3.5">Perfil DISC</th>
+                <th className="px-6 py-3.5">Perfil Comportamental</th>
                 <th className="px-4 py-3.5">Ritmo e Eixo</th>
                 <th className="px-4 py-3.5">S · Situação</th>
                 <th className="px-4 py-3.5">P · Problema</th>
@@ -132,7 +132,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
       </section>
 
       {/* Stage-by-Stage Side-by-Side Comparison */}
-      <section aria-label="Comparação tática detalhada por etapa SPIN" className="space-y-5">
+      <section aria-label="Comparação tática detalhada por etapa" className="space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-xl font-semibold tracking-tight text-[#111318] dark:text-[#F1F5F9]">
@@ -145,7 +145,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
 
           <div
             role="tablist"
-            aria-label="Filtrar etapa SPIN para comparação"
+            aria-label="Filtrar etapa para comparação"
             className="inline-grid grid-cols-2 gap-1 rounded-xl bg-[#ECEEF2] p-1 dark:bg-[#181C24] sm:flex sm:items-center"
           >
             {STAGE_FILTERS.map((stage, idx) => {

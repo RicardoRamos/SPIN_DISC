@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ImagePlus,
   RefreshCw,
+  RotateCcw,
   Search,
   Shield,
   ShieldOff,
@@ -30,11 +32,16 @@ import {
   APP_MODULES_META,
   AppModuleKey,
   AuthorizedUserRecord,
+  BrandSettings,
+  DEFAULT_BRAND_SETTINGS,
   UserRole,
 } from '../types';
+import { BrandMark } from './BrandMark';
 
 interface AdminAccessViewProps {
   currentAdminEmail: string;
+  brand: BrandSettings;
+  onUpdateBrand: (next: BrandSettings) => void;
   onNotify: (message: string) => void;
 }
 
@@ -181,6 +188,8 @@ const ModuleAccessPicker: React.FC<ModulePickerProps> = ({
 
 export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   currentAdminEmail,
+  brand,
+  onUpdateBrand,
   onNotify,
 }) => {
   const [users, setUsers] = useState<AuthorizedUserRecord[]>([]);
@@ -188,6 +197,68 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [brandNameDraft, setBrandNameDraft] = useState(brand.brandName);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setBrandNameDraft(brand.brandName);
+  }, [brand.brandName]);
+
+  const handleSaveBrandName = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = brandNameDraft.trim().slice(0, 40) || DEFAULT_BRAND_SETTINGS.brandName;
+    onUpdateBrand({ ...brand, brandName: clean });
+    setBrandNameDraft(clean);
+    onNotify(`Nome da marca atualizado para “${clean}”.`);
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      onNotify('Selecione uma imagem válida (PNG, JPG, WEBP ou SVG).');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      onNotify('Use uma imagem de logo de até 2 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!dataUrl) return;
+
+      // Resize raster images onto a crisp 160x160 PNG so localStorage & PDF stay fast
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 160;
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round((img.width || maxSide) * scale));
+        const h = Math.max(1, Math.round((img.height || maxSide) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          onUpdateBrand({ ...brand, logoDataUrl: dataUrl });
+          onNotify('Logo atualizado com sucesso.');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/png');
+        onUpdateBrand({ ...brand, logoDataUrl: compressed });
+        onNotify('Logo atualizado com sucesso.');
+      };
+      img.onerror = () => {
+        onNotify('Não foi possível ler esta imagem. Tente um arquivo PNG ou JPG.');
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Add user form state
   const [emailInput, setEmailInput] = useState('');
@@ -586,6 +657,77 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
           {loadError}
         </div>
       )}
+
+      {/* Brand Identity & Logo Customization Card */}
+      <section className="rounded-2xl border border-[#E4E6EC] bg-white p-5 dark:border-[#242933] dark:bg-[#15181E]">
+        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+              Identidade e Logo do Aplicativo
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pt-0.5">
+              <BrandMark brand={{ ...brand, brandName: brandNameDraft.trim() || brand.brandName }} />
+              <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                {brand.logoDataUrl ? 'Logo personalizado ativo' : 'Ícone padrão de quadrantes'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <form onSubmit={handleSaveBrandName} className="flex items-center gap-2">
+              <label className="sr-only" htmlFor="brand-name-input">
+                Nome da marca
+              </label>
+              <input
+                id="brand-name-input"
+                type="text"
+                maxLength={40}
+                value={brandNameDraft}
+                onChange={(e) => setBrandNameDraft(e.target.value)}
+                placeholder="Nome da sua marca"
+                className="w-44 rounded-lg border border-[#D8DCE4] bg-[#FAFBFD] px-3 py-1.5 text-xs text-[#111318] outline-none transition-colors focus:border-[#111318] focus:bg-white dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#F1F5F9] dark:focus:border-[#94A3B8] dark:focus:bg-[#222836]"
+              />
+              <button
+                type="submit"
+                className="inline-flex min-h-[34px] items-center rounded-lg bg-[#111318] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#272B36] dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap"
+              >
+                Salvar nome
+              </button>
+            </form>
+
+            <input
+              ref={logoFileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={handleLogoUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => logoFileInputRef.current?.click()}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#1B1F28] dark:text-[#E2E8F0] dark:hover:bg-[#252B37] whitespace-nowrap"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              {brand.logoDataUrl ? 'Trocar logo' : 'Enviar logo'}
+            </button>
+
+            {(brand.logoDataUrl || brand.brandName !== DEFAULT_BRAND_SETTINGS.brandName) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateBrand({ ...DEFAULT_BRAND_SETTINGS });
+                  setBrandNameDraft(DEFAULT_BRAND_SETTINGS.brandName);
+                  onNotify('Identidade visual restaurada para o padrão.');
+                }}
+                className="inline-flex min-h-[34px] items-center gap-1 text-xs font-medium text-[#64748B] transition-colors hover:text-[#111318] dark:text-[#94A3B8] dark:hover:text-white whitespace-nowrap"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Restaurar padrão
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Main 12-Col Grid: Form on Left (5 cols) + Lists on Right (7 cols) */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
