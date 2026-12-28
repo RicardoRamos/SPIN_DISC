@@ -524,8 +524,13 @@ export const LandingView: React.FC<LandingViewProps> = ({
       {/* Quiet Footer */}
       <footer className="mt-auto border-t border-[#E4E6EC] dark:border-[#20242E]">
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#64748B] dark:text-[#94A3B8] sm:flex-row sm:items-center sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>{brand.brandName}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="#inicio"
+              className="shrink-0 transition-opacity hover:opacity-85"
+            >
+              <BrandMark brand={brand} size="sm" />
+            </a>
             <span aria-hidden="true">·</span>
             <span>Leitura Comportamental e Vendas Consultivas</span>
           </div>

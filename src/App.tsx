@@ -35,7 +35,7 @@ import { LandingView } from './components/LandingView';
 import { AccessDeniedView } from './components/AccessDeniedView';
 import { AdminAccessView } from './components/AdminAccessView';
 import { LockedModuleView } from './components/LockedModuleView';
-import { BrandMark } from './components/BrandMark';
+import { BrandMark, DEFAULT_FAVICON_URL } from './components/BrandMark';
 
 const STORAGE_KEY_THEME = 'disc_spin_theme_v1';
 const STORAGE_KEY_BRAND = 'app_brand_settings_v1';
@@ -184,10 +184,25 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Brand persistence & browser tab title sync
+  // Brand persistence, browser tab title & dynamic favicon sync
   useEffect(() => {
     const label = brand.brandName.trim() || DEFAULT_BRAND_SETTINGS.brandName;
     document.title = `${label} — Guia Tático de Vendas Consultivas`;
+
+    let iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!iconLink) {
+      iconLink = document.createElement('link');
+      iconLink.rel = 'icon';
+      document.head.appendChild(iconLink);
+    }
+    if (brand.logoDataUrl) {
+      iconLink.type = 'image/png';
+      iconLink.href = brand.logoDataUrl;
+    } else {
+      iconLink.type = 'image/svg+xml';
+      iconLink.href = DEFAULT_FAVICON_URL;
+    }
+
     try {
       window.localStorage.setItem(STORAGE_KEY_BRAND, JSON.stringify(brand));
     } catch {
@@ -993,10 +1008,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Quiet Footer with Account/Tasting Info, Presentation Link, Sign In/Out & Theme Switch */}
+      {/* Quiet Footer with Brand, Account/Tasting Info, Presentation Link, Sign In/Out & Theme Switch */}
       <footer className="mt-auto border-t border-[#E4E6EC] dark:border-[#20242E]">
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#64748B] dark:text-[#94A3B8] sm:flex-row sm:items-center sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setView(unlockedModules[0] ?? TASTING_MODULE)}
+              className="shrink-0 transition-opacity hover:opacity-85"
+            >
+              <BrandMark brand={brand} size="sm" />
+            </button>
+            <span aria-hidden="true">·</span>
             {user ? (
               <>
                 <span className="font-mono text-[#111318] dark:text-[#E2E8F0]">
