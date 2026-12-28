@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Download,
+  FileSpreadsheet,
   ImagePlus,
   RefreshCw,
   RotateCcw,
@@ -37,6 +39,10 @@ import {
   UserRole,
 } from '../types';
 import { BrandMark } from './BrandMark';
+import {
+  exportAdminDataToCsv,
+  exportAdminDataToXlsx,
+} from '../utils/exportAdminUsers';
 
 interface AdminAccessViewProps {
   currentAdminEmail: string;
@@ -606,6 +612,38 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
     }
   };
 
+  const handleExportXlsx = () => {
+    try {
+      const { filename, totalRecords } = exportAdminDataToXlsx({
+        users,
+        requests,
+        bootstrapAdminEmail: BOOTSTRAP_ADMIN_EMAIL,
+        brandName: brand.brandName,
+      });
+      onNotify(
+        `Planilha Excel baixada (${totalRecords} registro${totalRecords === 1 ? '' : 's'}): ${filename}`,
+      );
+    } catch {
+      onNotify('Não foi possível gerar a planilha Excel agora.');
+    }
+  };
+
+  const handleExportCsv = () => {
+    try {
+      const { filename, totalRecords } = exportAdminDataToCsv({
+        users,
+        requests,
+        bootstrapAdminEmail: BOOTSTRAP_ADMIN_EMAIL,
+        brandName: brand.brandName,
+      });
+      onNotify(
+        `Arquivo CSV baixado (${totalRecords} registro${totalRecords === 1 ? '' : 's'}): ${filename}`,
+      );
+    } catch {
+      onNotify('Não foi possível gerar o arquivo CSV agora.');
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Header Strip */}
@@ -638,15 +676,37 @@ export const AdminAccessView: React.FC<AdminAccessViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={refreshing || loading}
-          onClick={() => void loadAll(true)}
-          className="inline-flex min-h-[38px] items-center gap-2 self-start rounded-lg border border-[#D8DCE4] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] disabled:opacity-50 dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] sm:self-auto"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Atualizando...' : 'Atualizar lista'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleExportXlsx}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-[#111318] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-[#272B36] disabled:opacity-50 dark:bg-[#F1F5F9] dark:text-[#111318] dark:hover:bg-white whitespace-nowrap shrink-0"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            Baixar Excel (.xlsx)
+          </button>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleExportCsv}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[#D8DCE4] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] disabled:opacity-50 dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Baixar CSV
+          </button>
+
+          <button
+            type="button"
+            disabled={refreshing || loading}
+            onClick={() => void loadAll(true)}
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-[#D8DCE4] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] disabled:opacity-50 dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Atualizando...' : 'Atualizar'}
+          </button>
+        </div>
       </section>
 
       {loadError && (
