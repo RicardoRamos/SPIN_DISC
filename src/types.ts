@@ -4,7 +4,37 @@ export type SpinCode = 'S' | 'P' | 'I' | 'N';
 
 export type IntensityLevel = 'Baixa' | 'Média' | 'Alta';
 
-export type AppView = 'explorer' | 'matrix' | 'diagnostic' | 'playbook';
+export type AppView = 'explorer' | 'matrix' | 'diagnostic' | 'playbook' | 'admin';
+
+export type UserRole = 'admin' | 'user';
+
+export type AuthorizationStatus = 'active' | 'revoked';
+
+export type AccessRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AuthorizedUserRecord {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  status: AuthorizationStatus;
+  notes: string;
+  addedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AccessRequestRecord {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  message: string;
+  status: AccessRequestStatus;
+  reviewedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface SpinStageData {
   codigo: SpinCode;

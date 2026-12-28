@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "An email-keyed authorization record governing access and role permissions in the DISC x SPIN platform.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase email address of the authorized user.",
+          "maxLength": 128,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name or team label for the authorized user.",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"],
+          "description": "Access role assigned by an administrator."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "description": "Whether the user currently has active access."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional internal administrative note.",
+          "maxLength": 300
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Lowercase email of the administrator who created this record.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when authorization was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": ["email", "displayName", "role", "status", "notes", "addedBy", "createdAt", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "An access request submitted by an authenticated but not-yet-authorized user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the requester.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase verified email of the requester.",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Requester display name.",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional message explaining team or purpose.",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Review status of the access request."
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "Admin email who reviewed the request, empty while pending.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest status change."
+        }
+      },
+      "required": ["uid", "email", "displayName", "message", "status", "reviewedBy", "createdAt", "updatedAt"]
+    },
+    "Playbook": {
+      "title": "Playbook",
+      "description": "A user-owned DISC x SPIN sales meeting playbook with 4 SPIN stages.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the playbook owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Client or decision maker name.",
+          "maxLength": 160
+        },
+        "company": {
+          "type": "string",
+          "description": "Client company or account name.",
+          "maxLength": 160
+        },
+        "profile": {
+          "type": "string",
+          "enum": ["D", "I", "S", "C"],
+          "description": "Selected DISC profile for this playbook."
+        },
+        "stages": {
+          "type": "object",
+          "description": "Map of SPIN stage codes (S, P, I, N) containing checked state, questions, custom Q&A entries, and notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the playbook was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "clientName", "company", "profile", "stages", "createdAt", "updatedAt"]
+    },
+    "DiagnosticState": {
+      "title": "DiagnosticState",
+      "description": "Saved behavioral diagnostic answers and tie preference for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "answers": {
+          "type": "object",
+          "description": "Map of diagnostic question IDs to selected option IDs (max 10 keys)."
+        },
+        "preferredTieProfile": {
+          "type": "string",
+          "enum": ["", "D", "I", "S", "C"],
+          "description": "Optional tie-breaking DISC profile selection."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last diagnostic update."
+        }
+      },
+      "required": ["ownerId", "answers", "preferredTieProfile", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/authorized_users/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Master access control allowlist keyed by deterministic safe email key."
+    },
+    "/access_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Access requests submitted by authenticated users awaiting administrator approval."
+    },
+    "/users/{userId}/playbooks/{playbookId}": {
+      "schema": { "$ref": "#/entities/Playbook" },
+      "description": "Private DISC x SPIN sales playbooks belonging to an authorized user."
+    },
+    "/users/{userId}/diagnostics/{diagId}": {
+      "schema": { "$ref": "#/entities/DiagnosticState" },
+      "description": "Private saved DISC diagnostic state belonging to an authorized user."
+    }
+  }
+}

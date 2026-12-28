@@ -1,22 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
-import { DISC_ORDER, DISC_PROFILES } from './data/discSpinData';
-import { AppView, DiscKey, PlaybookQaEntry, SavedPlaybook, SpinCode } from './types';
-import { sanitizeDiagnosticAnswers } from './utils/diagnostic';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LogOut, Moon, Sun } from 'lucide-react';
+import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import { DISC_PROFILES } from './data/discSpinData';
+import { auth, BOOTSTRAP_ADMIN_EMAIL, googleProvider } from './firebase';
+import {
+  createUserPlaybook,
+  deleteUserPlaybook,
+  fetchOwnAccessRequest,
+  fetchUserDiagnostic,
+  listUserPlaybooks,
+  normalizeEmail,
+  saveUserDiagnostic,
+  submitOwnAccessRequest,
+  subscribeToOwnAuthorization,
+  updateUserPlaybook,
+} from './services/firestoreService';
+import {
+  AccessRequestRecord,
+  AppView,
+  AuthorizedUserRecord,
+  DiscKey,
+  SavedPlaybook,
+  SpinCode,
+} from './types';
 import { ExplorerView } from './components/ExplorerView';
 import { MatrixView } from './components/MatrixView';
 import { DiagnosticView } from './components/DiagnosticView';
 import { PlaybookView } from './components/PlaybookView';
+import { LandingView } from './components/LandingView';
+import { AccessDeniedView } from './components/AccessDeniedView';
+import { AdminAccessView } from './components/AdminAccessView';
 
-const STORAGE_KEY_PLAYBOOKS = 'disc_spin_playbooks_v1';
 const STORAGE_KEY_THEME = 'disc_spin_theme_v1';
-const STORAGE_KEY_DIAGNOSTIC = 'disc_spin_diagnostic_v1';
-
-const SPIN_CODES: SpinCode[] = ['S', 'P', 'I', 'N'];
-
-function isValidDiscKey(value: unknown): value is DiscKey {
-  return typeof value === 'string' && DISC_ORDER.includes(value as DiscKey);
-}
 
 function createDefaultPlaybook(
   profile: DiscKey = 'D',
@@ -49,120 +64,6 @@ function createDefaultPlaybook(
   };
 }
 
-function sanitizePlaybook(raw: unknown, fallbackIndex: number): SavedPlaybook | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const item = raw as Record<string, unknown>;
-  const profile: DiscKey = isValidDiscKey(item.profile) ? item.profile : 'D';
-  const profileData = DISC_PROFILES[profile];
-  const rawStages =
-    item.stages && typeof item.stages === 'object' && !Array.isArray(item.stages)
-      ? (item.stages as Record<string, unknown>)
-      : {};
-
-  const stages = {} as SavedPlaybook['stages'];
-  SPIN_CODES.forEach((code) => {
-    const etapaMeta = profileData.etapas.find((e) => e.codigo === code);
-    const rawStage =
-      rawStages[code] && typeof rawStages[code] === 'object' && !Array.isArray(rawStages[code])
-        ? (rawStages[code] as Record<string, unknown>)
-        : {};
-
-    const selectedQuestions = Array.isArray(rawStage.selectedQuestions)
-      ? rawStage.selectedQuestions.filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
-      : etapaMeta
-        ? [etapaMeta.pergunta_exemplo]
-        : [];
-
-    const customEntries: PlaybookQaEntry[] = Array.isArray(rawStage.customEntries)
-      ? rawStage.customEntries
-          .map((entry, entryIdx): PlaybookQaEntry | null => {
-            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-              return null;
-            }
-            const rec = entry as Record<string, unknown>;
-            const question = typeof rec.question === 'string' ? rec.question : '';
-            const answer = typeof rec.answer === 'string' ? rec.answer : '';
-            if (!question.trim() && !answer.trim()) return null;
-            return {
-              id:
-                typeof rec.id === 'string' && rec.id.trim().length > 0
-                  ? rec.id
-                  : `qa-${code}-${fallbackIndex}-${entryIdx}`,
-              question,
-              answer,
-            };
-          })
-          .filter((entry): entry is PlaybookQaEntry => entry !== null)
-      : [];
-
-    stages[code] = {
-      checked: Boolean(rawStage.checked),
-      selectedQuestions,
-      customQuestion: typeof rawStage.customQuestion === 'string' ? rawStage.customQuestion : '',
-      customEntries,
-      notes: typeof rawStage.notes === 'string' ? rawStage.notes : '',
-    };
-  });
-
-  return {
-    id:
-      typeof item.id === 'string' && item.id.trim().length > 0
-        ? item.id
-        : `pb-recovered-${fallbackIndex}`,
-    clientName:
-      typeof item.clientName === 'string'
-        ? item.clientName
-        : `Reunião de Descoberta #${fallbackIndex}`,
-    company: typeof item.company === 'string' ? item.company : '',
-    profile,
-    updatedAt:
-      typeof item.updatedAt === 'string' && item.updatedAt.trim().length > 0
-        ? item.updatedAt
-        : new Date().toISOString(),
-    stages,
-  };
-}
-
-function loadInitialPlaybooks(): SavedPlaybook[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_PLAYBOOKS);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const sanitized = parsed
-          .map((item, idx) => sanitizePlaybook(item, idx + 1))
-          .filter((item): item is SavedPlaybook => item !== null);
-        if (sanitized.length > 0) {
-          return sanitized;
-        }
-      }
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return [createDefaultPlaybook('D', 1)];
-}
-
-function loadInitialDiagnostic(): {
-  answers: Record<string, string>;
-  preferredTieProfile: DiscKey | null;
-} {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_DIAGNOSTIC);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const answers = sanitizeDiagnosticAnswers(parsed.answers);
-      const preferredTieProfile = isValidDiscKey(parsed.preferredTieProfile)
-        ? parsed.preferredTieProfile
-        : null;
-      return { answers, preferredTieProfile };
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return { answers: {}, preferredTieProfile: null };
-}
-
 function loadInitialDark(): boolean {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY_THEME);
@@ -174,7 +75,7 @@ function loadInitialDark(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
+const BASE_NAV_ITEMS: Array<{ id: AppView; label: string }> = [
   { id: 'explorer', label: 'Modelo DISC × SPIN' },
   { id: 'matrix', label: 'Matriz Comparativa' },
   { id: 'diagnostic', label: 'Diagnóstico' },
@@ -182,17 +83,65 @@ const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
 ];
 
 export default function App() {
+  // Theme state
+  const [isDark, setIsDark] = useState<boolean>(loadInitialDark);
+
+  // Firebase Authentication & Authorization state
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [authCheckReady, setAuthCheckReady] = useState<boolean>(false);
+  const [authRecord, setAuthRecord] = useState<AuthorizedUserRecord | null>(null);
+  const [ownAccessRequest, setOwnAccessRequest] = useState<AccessRequestRecord | null>(null);
+  const [viewingLanding, setViewingLanding] = useState<boolean>(false);
+
+  // Workspace navigation & domain state
   const [view, setView] = useState<AppView>('explorer');
   const [selectedProfile, setSelectedProfile] = useState<DiscKey>('D');
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
-  const [isDark, setIsDark] = useState<boolean>(loadInitialDark);
-  const [playbooks, setPlaybooks] = useState<SavedPlaybook[]>(loadInitialPlaybooks);
+
+  const [playbooks, setPlaybooks] = useState<SavedPlaybook[]>(() => [
+    createDefaultPlaybook('D', 1),
+  ]);
   const [activePlaybookId, setActivePlaybookId] = useState<string>(
     () => playbooks[0]?.id ?? '',
   );
-  const [diagnosticState, setDiagnosticState] = useState(loadInitialDiagnostic);
+  const [diagnosticState, setDiagnosticState] = useState<{
+    answers: Record<string, string>;
+    preferredTieProfile: DiscKey | null;
+  }>({ answers: {}, preferredTieProfile: null });
+  const [cloudDataLoading, setCloudDataLoading] = useState<boolean>(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
+  // Debounce timer refs for quota-safe cloud writes
+  const playbookTimersRef = useRef<Map<string, number>>(new Map());
+  const diagnosticTimerRef = useRef<number | null>(null);
+  const loadedUidRef = useRef<string | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  const clearPendingCloudTimers = useCallback(() => {
+    playbookTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+    playbookTimersRef.current.clear();
+    if (diagnosticTimerRef.current !== null) {
+      window.clearTimeout(diagnosticTimerRef.current);
+      diagnosticTimerRef.current = null;
+    }
+  }, []);
+
+  const showFeedback = useCallback((msg: string) => {
+    setFeedbackMessage(msg);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedbackMessage((cur) => (cur === msg ? null : cur));
+      feedbackTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  // Theme sync
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
@@ -203,31 +152,257 @@ export default function App() {
     }
   }, [isDark]);
 
+  // Cleanup timers on unmount
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_PLAYBOOKS, JSON.stringify(playbooks));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [playbooks]);
+    return () => {
+      clearPendingCloudTimers();
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, [clearPendingCloudTimers]);
 
+  // Listen to Firebase Auth state
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEY_DIAGNOSTIC,
-        JSON.stringify(diagnosticState),
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }, [diagnosticState]);
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (!firebaseUser) {
+        clearPendingCloudTimers();
+        loadedUidRef.current = null;
+        setAuthRecord(null);
+        setAuthCheckReady(true);
+        setOwnAccessRequest(null);
+        setViewingLanding(false);
+      } else {
+        setAuthCheckReady(false);
+      }
+    });
+    return () => unsubscribe();
+  }, [clearPendingCloudTimers]);
 
-  const showFeedback = (msg: string) => {
-    setFeedbackMessage(msg);
-    window.setTimeout(() => {
-      setFeedbackMessage((cur) => (cur === msg ? null : cur));
-    }, 2600);
+  const normalizedUserEmail = user?.email ? normalizeEmail(user.email) : '';
+  const isBootstrapAdmin = Boolean(
+    user &&
+      user.emailVerified !== false &&
+      normalizedUserEmail === BOOTSTRAP_ADMIN_EMAIL,
+  );
+
+  // Real-time authorization watcher for the signed-in user's own allowlist doc
+  useEffect(() => {
+    if (!authReady || !user) return;
+    if (!user.email || user.emailVerified === false) {
+      setAuthRecord(null);
+      setAuthCheckReady(true);
+      return;
+    }
+
+    if (isBootstrapAdmin) {
+      setAuthCheckReady(true);
+    }
+
+    const unsubscribe = subscribeToOwnAuthorization(
+      user.email,
+      (record) => {
+        setAuthRecord(record);
+        setAuthCheckReady(true);
+      },
+      () => {
+        setAuthRecord(null);
+        setAuthCheckReady(true);
+      },
+    );
+
+    return () => unsubscribe();
+  }, [authReady, user, isBootstrapAdmin]);
+
+  const isAdmin =
+    isBootstrapAdmin ||
+    (authRecord?.status === 'active' && authRecord?.role === 'admin');
+  const isAuthorized = isAdmin || authRecord?.status === 'active';
+  const isRevoked = !isBootstrapAdmin && authRecord?.status === 'revoked';
+
+  // Ensure non-admins cannot remain on the admin view
+  useEffect(() => {
+    if (view === 'admin' && !isAdmin) {
+      setView('explorer');
+    }
+  }, [view, isAdmin]);
+
+  // Load existing access request when signed in and not yet authorized
+  useEffect(() => {
+    if (!authReady || !authCheckReady || !user?.email || isAuthorized || isRevoked) {
+      return;
+    }
+
+    let cancelled = false;
+    void fetchOwnAccessRequest(user.email)
+      .then((req) => {
+        if (!cancelled) {
+          setOwnAccessRequest(req);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: user can still submit a request
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authCheckReady, user, isAuthorized, isRevoked]);
+
+  // Load user's cloud playbooks & diagnostic state once authorized
+  useEffect(() => {
+    if (!authReady || !authCheckReady || !user || !isAuthorized) {
+      if (!isAuthorized) {
+        loadedUidRef.current = null;
+      }
+      return;
+    }
+
+    if (loadedUidRef.current === user.uid) return;
+    loadedUidRef.current = user.uid;
+
+    let cancelled = false;
+    setCloudDataLoading(true);
+
+    void Promise.all([
+      listUserPlaybooks(user.uid),
+      fetchUserDiagnostic(user.uid),
+    ])
+      .then(async ([cloudPlaybooks, cloudDiagnostic]) => {
+        if (cancelled) return;
+
+        if (cloudPlaybooks.length > 0) {
+          setPlaybooks(cloudPlaybooks);
+          setActivePlaybookId(cloudPlaybooks[0].id);
+        } else {
+          const initialPb = createDefaultPlaybook('D', 1);
+          setPlaybooks([initialPb]);
+          setActivePlaybookId(initialPb.id);
+          await createUserPlaybook(user.uid, initialPb);
+        }
+
+        if (cloudDiagnostic) {
+          setDiagnosticState(cloudDiagnostic);
+        } else {
+          setDiagnosticState({ answers: {}, preferredTieProfile: null });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          showFeedback('Não foi possível sincronizar seus dados na nuvem agora.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCloudDataLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, authCheckReady, user, isAuthorized, showFeedback]);
+
+  const navItems = useMemo(() => {
+    if (isAdmin) {
+      return [...BASE_NAV_ITEMS, { id: 'admin' as AppView, label: 'Usuários' }];
+    }
+    return BASE_NAV_ITEMS;
+  }, [isAdmin]);
+
+  // Auth actions
+  const handleSignIn = async () => {
+    setIsSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      setViewingLanding(false);
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: string }).code)
+          : '';
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError(null);
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'O navegador bloqueou a janela de login do Google. Libere pop-ups para este site e tente novamente.',
+        );
+      } else {
+        setAuthError('Não foi possível concluir o login com Google. Tente novamente.');
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
   };
+
+  const handleSignOut = async () => {
+    clearPendingCloudTimers();
+    loadedUidRef.current = null;
+    try {
+      await signOut(auth);
+      setView('explorer');
+      setViewingLanding(false);
+      setPlaybooks([createDefaultPlaybook('D', 1)]);
+      setDiagnosticState({ answers: {}, preferredTieProfile: null });
+    } catch {
+      showFeedback('Não foi possível encerrar a sessão. Tente novamente.');
+    }
+  };
+
+  const handleSubmitAccessRequest = async (displayName: string, message: string) => {
+    if (!user?.email) return;
+    const saved = await submitOwnAccessRequest({
+      uid: user.uid,
+      email: user.email,
+      displayName,
+      message,
+      existingStatus: ownAccessRequest?.status ?? null,
+    });
+    setOwnAccessRequest(saved);
+  };
+
+  // Playbook cloud-synced mutations
+  const schedulePlaybookCloudSave = useCallback(
+    (updated: SavedPlaybook) => {
+      if (!user || !isAuthorized) return;
+      const existingTimer = playbookTimersRef.current.get(updated.id);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+      }
+      const uid = user.uid;
+      const timerId = window.setTimeout(() => {
+        playbookTimersRef.current.delete(updated.id);
+        void updateUserPlaybook(uid, updated).catch(() => {
+          showFeedback('Falha ao salvar alterações do roteiro na nuvem.');
+        });
+      }, 1200);
+      playbookTimersRef.current.set(updated.id, timerId);
+    },
+    [user, isAuthorized, showFeedback],
+  );
+
+  const scheduleDiagnosticCloudSave = useCallback(
+    (nextState: { answers: Record<string, string>; preferredTieProfile: DiscKey | null }) => {
+      if (!user || !isAuthorized) return;
+      if (diagnosticTimerRef.current !== null) {
+        window.clearTimeout(diagnosticTimerRef.current);
+      }
+      const uid = user.uid;
+      diagnosticTimerRef.current = window.setTimeout(() => {
+        diagnosticTimerRef.current = null;
+        void saveUserDiagnostic(uid, nextState).catch(() => {
+          showFeedback('Falha ao sincronizar o diagnóstico na nuvem.');
+        });
+      }, 1000);
+    },
+    [user, isAuthorized, showFeedback],
+  );
 
   const handleCreatePlaybook = (profileKey?: DiscKey, contextNote?: string) => {
     const targetProfile = profileKey ?? selectedProfile;
@@ -241,6 +416,12 @@ export default function App() {
     setSelectedProfile(targetProfile);
     setView('playbook');
     showFeedback(`Novo roteiro criado para ${DISC_PROFILES[targetProfile].nomeCompleto}.`);
+
+    if (user && isAuthorized) {
+      void createUserPlaybook(user.uid, nextPb).catch(() => {
+        showFeedback('Não foi possível salvar o novo roteiro na nuvem.');
+      });
+    }
   };
 
   const handleOpenPlaybookForProfile = (profileKey: DiscKey) => {
@@ -255,14 +436,32 @@ export default function App() {
 
   const handleUpdatePlaybook = (updated: SavedPlaybook) => {
     setPlaybooks((prev) => prev.map((pb) => (pb.id === updated.id ? updated : pb)));
+    schedulePlaybookCloudSave(updated);
   };
 
   const handleDeletePlaybook = (id: string) => {
+    const pendingTimer = playbookTimersRef.current.get(id);
+    if (pendingTimer !== undefined) {
+      window.clearTimeout(pendingTimer);
+      playbookTimersRef.current.delete(id);
+    }
+
+    if (user && isAuthorized) {
+      void deleteUserPlaybook(user.uid, id).catch(() => {
+        showFeedback('Não foi possível remover o roteiro da nuvem.');
+      });
+    }
+
     const remaining = playbooks.filter((pb) => pb.id !== id);
     if (remaining.length === 0) {
       const fresh = createDefaultPlaybook(selectedProfile, 1);
       setPlaybooks([fresh]);
       setActivePlaybookId(fresh.id);
+      if (user && isAuthorized) {
+        void createUserPlaybook(user.uid, fresh).catch(() => {
+          // Non-blocking fallback
+        });
+      }
       return;
     }
 
@@ -303,6 +502,7 @@ export default function App() {
     setPlaybooks((prev) =>
       prev.map((pb) => (pb.id === updatedTarget.id ? updatedTarget : pb)),
     );
+    schedulePlaybookCloudSave(updatedTarget);
     showFeedback(
       `Pergunta adicionada à etapa ${stage} de “${target.clientName || 'Roteiro ativo'}”.`,
     );
@@ -316,25 +516,33 @@ export default function App() {
       } else {
         nextAnswers[questionId] = optionId;
       }
-      return {
+      const nextState = {
         answers: nextAnswers,
         preferredTieProfile: null,
       };
+      scheduleDiagnosticCloudSave(nextState);
+      return nextState;
     });
   };
 
   const handleSelectDiagnosticTieProfile = (profile: DiscKey) => {
-    setDiagnosticState((prev) => ({
-      ...prev,
-      preferredTieProfile: profile,
-    }));
+    setDiagnosticState((prev) => {
+      const nextState = {
+        ...prev,
+        preferredTieProfile: profile,
+      };
+      scheduleDiagnosticCloudSave(nextState);
+      return nextState;
+    });
   };
 
   const handleResetDiagnostic = () => {
-    setDiagnosticState({
+    const nextState = {
       answers: {},
       preferredTieProfile: null,
-    });
+    };
+    setDiagnosticState(nextState);
+    scheduleDiagnosticCloudSave(nextState);
   };
 
   const handleInspectFromMatrix = (profile: DiscKey, stageIdx = 0) => {
@@ -349,6 +557,51 @@ export default function App() {
     setView('explorer');
   };
 
+  // 1. Initial authentication / allowlist verification loading screen
+  if (!authReady || (user && !authCheckReady)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F8FA] px-4 text-[#111318] dark:bg-[#0D0F13] dark:text-[#EEF1F6]">
+        <div className="space-y-2 text-center">
+          <div className="text-lg font-bold tracking-tight">DISC × SPIN</div>
+          <p className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
+            Verificando credenciais de acesso...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. Public Landing Page (signed out OR explicitly opened via "Apresentação")
+  if (!user || viewingLanding) {
+    return (
+      <LandingView
+        isDark={isDark}
+        onToggleDark={() => setIsDark((d) => !d)}
+        onSignIn={handleSignIn}
+        isSigningIn={isSigningIn}
+        authError={authError}
+        isAuthorizedSession={Boolean(user && isAuthorized)}
+        onEnterApp={() => setViewingLanding(false)}
+      />
+    );
+  }
+
+  // 3. Authenticated but not authorized (or suspended)
+  if (!isAuthorized) {
+    return (
+      <AccessDeniedView
+        userEmail={user.email ?? 'conta sem e-mail'}
+        userDisplayName={user.displayName ?? ''}
+        isRevoked={isRevoked}
+        existingRequest={ownAccessRequest}
+        onSubmitRequest={handleSubmitAccessRequest}
+        onSignOut={handleSignOut}
+        onBackToLanding={() => setViewingLanding(true)}
+      />
+    );
+  }
+
+  // 4. Authorized DISC × SPIN Workspace
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F8FA] text-[#111318] transition-colors duration-150 dark:bg-[#0D0F13] dark:text-[#EEF1F6]">
       {/* Strict 3-Zone Top Bar Contract */}
@@ -363,12 +616,12 @@ export default function App() {
             DISC × SPIN
           </button>
 
-          {/* Zone 2: 4 concise single-line text nav links */}
+          {/* Zone 2: Concise single-line text nav links */}
           <nav
             aria-label="Navegação principal"
             className="hidden items-center gap-6 md:flex"
           >
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const active = view === item.id;
               return (
                 <button
@@ -404,7 +657,7 @@ export default function App() {
           aria-label="Navegação móvel"
           className="flex items-center gap-4 overflow-x-auto border-t border-[#E4E6EC] px-4 py-2 dark:border-[#20242E] md:hidden"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = view === item.id;
             return (
               <button
@@ -459,14 +712,26 @@ export default function App() {
           />
         )}
 
-        {view === 'playbook' && (
-          <PlaybookView
-            playbooks={playbooks}
-            activePlaybookId={activePlaybookId}
-            onSelectPlaybook={setActivePlaybookId}
-            onCreatePlaybook={handleCreatePlaybook}
-            onUpdatePlaybook={handleUpdatePlaybook}
-            onDeletePlaybook={handleDeletePlaybook}
+        {view === 'playbook' &&
+          (cloudDataLoading ? (
+            <div className="rounded-2xl border border-[#E4E6EC] bg-white p-8 text-center text-sm text-[#64748B] dark:border-[#242933] dark:bg-[#15181E] dark:text-[#94A3B8]">
+              Carregando seus roteiros salvos na nuvem...
+            </div>
+          ) : (
+            <PlaybookView
+              playbooks={playbooks}
+              activePlaybookId={activePlaybookId}
+              onSelectPlaybook={setActivePlaybookId}
+              onCreatePlaybook={handleCreatePlaybook}
+              onUpdatePlaybook={handleUpdatePlaybook}
+              onDeletePlaybook={handleDeletePlaybook}
+              onNotify={showFeedback}
+            />
+          ))}
+
+        {view === 'admin' && isAdmin && (
+          <AdminAccessView
+            currentAdminEmail={normalizedUserEmail}
             onNotify={showFeedback}
           />
         )}
@@ -483,32 +748,53 @@ export default function App() {
         </div>
       )}
 
-      {/* Quiet Footer with Theme Switch */}
+      {/* Quiet Footer with Account Info, Presentation Link, Sign Out & Theme Switch */}
       <footer className="mt-auto border-t border-[#E4E6EC] dark:border-[#20242E]">
         <div className="mx-auto flex max-w-[1200px] flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#64748B] dark:text-[#94A3B8] sm:flex-row sm:items-center sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span>Modelo Comportamental DISC</span>
+            <span className="font-mono text-[#111318] dark:text-[#E2E8F0]">
+              {normalizedUserEmail}
+            </span>
             <span aria-hidden="true">·</span>
-            <span>Metodologia SPIN Selling</span>
+            <span>{isAdmin ? 'Administrador' : 'Usuário autorizado'}</span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setViewingLanding(true)}
+              className="underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:text-[#111318] dark:hover:text-white"
+            >
+              Página de apresentação
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsDark((d) => !d)}
-            className="inline-flex min-h-[34px] items-center gap-2 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
-          >
-            {isDark ? (
-              <>
-                <Sun className="h-3.5 w-3.5" />
-                Tema claro
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5" />
-                Tema escuro
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsDark((d) => !d)}
+              className="inline-flex min-h-[34px] items-center gap-2 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F1F3F6] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#E2E8F0] dark:hover:bg-[#1E232E] whitespace-nowrap shrink-0"
+            >
+              {isDark ? (
+                <>
+                  <Sun className="h-3.5 w-3.5" />
+                  Tema claro
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5" />
+                  Tema escuro
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D8DCE4] bg-white px-3 py-1.5 text-xs font-medium text-[#525866] transition-colors hover:bg-[#F1F3F6] hover:text-[#111318] dark:border-[#2E3442] dark:bg-[#15181E] dark:text-[#9CA3AF] dark:hover:bg-[#1E232E] dark:hover:text-white whitespace-nowrap shrink-0"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sair
+            </button>
+          </div>
         </div>
       </footer>
     </div>
