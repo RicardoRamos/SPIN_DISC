@@ -324,6 +324,9 @@ export default function App() {
         typeof error === 'object' && error !== null && 'code' in error
           ? String((error as { code?: string }).code)
           : '';
+      const rawMessage = error instanceof Error ? error.message : '';
+      const currentHost = window.location.hostname;
+
       if (
         code === 'auth/popup-closed-by-user' ||
         code === 'auth/cancelled-popup-request'
@@ -333,8 +336,22 @@ export default function App() {
         setAuthError(
           'O navegador bloqueou a janela de login do Google. Libere pop-ups para este site e tente novamente.',
         );
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domínio não autorizado no Firebase Auth (${currentHost}). Adicione exatamente "${currentHost}" em Authentication → Configurações → Domínios autorizados no projeto gen-lang-client-0632848350.`,
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'O login com Google ainda não está ativado no Firebase. Ative o provedor Google em Authentication → Sign-in method.',
+        );
+      } else if (code === 'auth/configuration-not-found') {
+        setAuthError(
+          'Authentication ainda não foi inicializado no projeto Firebase. Abra Authentication no console e clique em Começar.',
+        );
       } else {
-        setAuthError('Não foi possível concluir o login com Google. Tente novamente.');
+        setAuthError(
+          `Não foi possível concluir o login com Google (${code || rawMessage || 'erro desconhecido'}).`,
+        );
       }
     } finally {
       setIsSigningIn(false);
