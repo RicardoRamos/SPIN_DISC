@@ -9,9 +9,9 @@ export type AppModuleKey = 'explorer' | 'matrix' | 'diagnostic' | 'playbook';
 export type AppView = AppModuleKey | 'admin';
 
 export const ALL_APP_MODULES: AppModuleKey[] = [
+  'diagnostic',
   'explorer',
   'matrix',
-  'diagnostic',
   'playbook',
 ];
 
@@ -32,26 +32,26 @@ export const APP_MODULES_META: Array<{
   description: string;
 }> = [
   {
+    key: 'diagnostic',
+    label: '1. Diagnóstico',
+    shortLabel: 'Diagnóstico',
+    description: 'Questionário de 6 sinais com leitura dos eixos comportamentais.',
+  },
+  {
     key: 'explorer',
-    label: 'Guia de Perfis',
+    label: '2. Guia de Perfis',
     shortLabel: 'Guia de Perfis',
     description: 'Estudo do quadrante, motivadores e etapas de condução por perfil.',
   },
   {
     key: 'matrix',
-    label: 'Matriz Comparativa',
+    label: '3. Matriz Comparativa',
     shortLabel: 'Matriz',
     description: 'Comparação lado a lado da intensidade em cada etapa da reunião.',
   },
   {
-    key: 'diagnostic',
-    label: 'Diagnóstico',
-    shortLabel: 'Diagnóstico',
-    description: 'Questionário de 6 sinais com leitura dos eixos comportamentais.',
-  },
-  {
     key: 'playbook',
-    label: 'Roteiro',
+    label: '4. Roteiro',
     shortLabel: 'Roteiro',
     description: 'Roteiro de reunião, Dicas Inteligentes, Q&A e exportação em PDF.',
   },

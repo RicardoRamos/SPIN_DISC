@@ -104,10 +104,10 @@ function loadInitialBrand(): BrandSettings {
 }
 
 const BASE_NAV_ITEMS: Array<{ id: AppModuleKey; label: string }> = [
-  { id: 'explorer', label: 'Guia de Perfis' },
-  { id: 'matrix', label: 'Matriz Comparativa' },
-  { id: 'diagnostic', label: 'Diagnóstico' },
-  { id: 'playbook', label: 'Roteiro' },
+  { id: 'diagnostic', label: '1. Diagnóstico' },
+  { id: 'explorer', label: '2. Guia de Perfis' },
+  { id: 'matrix', label: '3. Matriz Comparativa' },
+  { id: 'playbook', label: '4. Roteiro' },
 ];
 
 export default function App() {
@@ -128,7 +128,7 @@ export default function App() {
   const [tastingActive, setTastingActive] = useState<boolean>(false);
 
   // Workspace navigation & domain state
-  const [view, setView] = useState<AppView>('explorer');
+  const [view, setView] = useState<AppView>('diagnostic');
   const [selectedProfile, setSelectedProfile] = useState<DiscKey>('D');
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
 
@@ -497,7 +497,7 @@ export default function App() {
     initialViewSyncedUidRef.current = null;
     try {
       await signOut(auth);
-      setView('explorer');
+      setView('diagnostic');
       setViewingLanding(false);
       setTastingActive(false);
       setPlaybooks([createDefaultPlaybook('D', 1)]);
@@ -809,7 +809,7 @@ export default function App() {
           {/* Zone 2: Concise single-line text nav links with padlocks on locked stages */}
           <nav
             aria-label="Navegação principal"
-            className="hidden items-center gap-6 md:flex"
+            className="hidden items-center gap-5 lg:gap-6 md:flex"
           >
             {navItems.map((item) => {
               const active = view === item.id;

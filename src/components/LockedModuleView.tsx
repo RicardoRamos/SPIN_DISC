@@ -97,7 +97,7 @@ export const LockedModuleView: React.FC<LockedModuleViewProps> = ({
   const copy = MODULE_LOCK_COPY[moduleKey];
   const fallbackModule: AppModuleKey = unlockedModules[0] ?? 'diagnostic';
   const fallbackMeta =
-    APP_MODULES_META.find((m) => m.key === fallbackModule) ?? APP_MODULES_META[2];
+    APP_MODULES_META.find((m) => m.key === fallbackModule) ?? APP_MODULES_META[0];
 
   const [nameInput, setNameInput] = useState(
     existingRequest?.displayName || userDisplayName || '',

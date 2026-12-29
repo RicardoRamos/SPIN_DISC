@@ -25,57 +25,92 @@ interface LandingViewProps {
   onEnterApp?: () => void;
 }
 
-const DIAGNOSTIC_WORKFLOW = [
+const STEP_BY_STEP_WORKFLOW = [
   {
     num: '01',
-    title: 'Observe 6 sinais reais na conversa',
+    tab: '1. Diagnóstico',
+    title: 'Mapeie o cliente com 6 sinais reais',
     summary:
-      'Avalie como o cliente abre a reunião, que pergunta faz primeiro, como decide, o que o incomoda, seu ritmo de fala e seu critério de avanço.',
+      'Antes da chamada (por áudios, WhatsApp ou e-mails) ou nos 3 primeiros minutos da reunião, marque os sinais que você realmente observou — nunca chute pelo cargo.',
     detail:
-      'Não é preciso adivinhar tudo de imediato: com 3 observações já aparece uma leitura parcial e você pode desmarcar ou ajustar qualquer sinal a qualquer momento.',
+      'Com 3 sinais já surge uma leitura parcial no quadrante. Em caso de empate técnico, o app avisa e deixa você priorizar o comportamento que aparece na hora da decisão.',
   },
   {
     num: '02',
-    title: 'Leia a posição nos 2 eixos comportamentais',
+    tab: '2. Guia de Perfis',
+    title: 'Calibre tom, ritmo e foco das perguntas',
     summary:
-      'Cada resposta posiciona o cliente nos eixos Ativo × Reflexivo (ritmo e velocidade de decisão) e Tarefas × Pessoas (foco em metas/dados ou relacionamento/equipe).',
+      'Abra o perfil identificado para revisar em 30 segundos os motivadores reais de compra, o estilo de comunicação e a intensidade (Alta, Média ou Baixa) de cada etapa da conversa.',
     detail:
-      'O sistema calcula percentuais exatos que somam 100%, destaca empates técnicos quando ocorrem e permite escolher qual tendência priorizar.',
+      'Assim você evita o maior erro em reuniões comerciais: gastar tempo demais na fase errada ou usar argumentos que geram resistência naquele perfil.',
   },
   {
     num: '03',
-    title: 'Gere o roteiro de reunião já calibrado',
+    tab: '3. Matriz Comparativa',
+    title: 'Compare perfis em reuniões mistas',
     summary:
-      'Com um clique, o diagnóstico cria um roteiro de reunião com a intensidade recomendada para Situação, Problema, Implicação e Necessidade de Solução.',
+      'Quando houver mais de um decisor na sala (ex.: um perfil direto e outro analítico) ou um cliente híbrido, use a matriz lado a lado para equilibrar a condução.',
     detail:
-      'Durante a chamada, use Dicas Inteligentes de linguagem, registre perguntas e respostas personalizadas e exporte o resumo em PDF formatado.',
+      'Enxergue rapidamente onde acelerar, onde aprofundar com evidências e qual erro evitar para não perder nenhum decisor durante a mesma chamada.',
+  },
+  {
+    num: '04',
+    tab: '4. Roteiro',
+    title: 'Conduza ao vivo com Dicas Inteligentes e PDF',
+    summary:
+      'Com um clique no Diagnóstico, gere o roteiro calibrado, selecione 2 a 3 perguntas-chave por etapa e consulte trocas práticas de linguagem (“Em vez de dizer → Prefira dizer”).',
+    detail:
+      'Durante a reunião, marque o checklist de progresso, registre as respostas do cliente ao vivo e exporte o resumo estruturado em PDF A4 para o follow-up.',
+  },
+];
+
+const ACCURACY_GOLDEN_RULES = [
+  {
+    num: '01',
+    title: 'Avalie no contexto de compra',
+    text: 'Observe como a pessoa age ao decidir negócios — alguém descontraído no café pode ser extremamente analítico na hora de aprovar um contrato.',
+  },
+  {
+    num: '02',
+    title: 'Use o 1º atrito como termômetro',
+    text: 'A reação do cliente diante de uma dúvida, prazo ou objeção (sinal 04 do Diagnóstico) costuma ser o indicador mais fiel do perfil predominante.',
+  },
+  {
+    num: '03',
+    title: 'Desempate sob pressão',
+    text: 'Se o ponto preto ficar perto do centro ou houver empate, priorize sempre a tendência que aparece quando o cliente precisa decidir ou assumir risco.',
+  },
+  {
+    num: '04',
+    title: 'Ajuste o ritmo antes do argumento',
+    text: 'Combine velocidade e foco primeiro. Se o cliente mudar de postura no meio da reunião, troque o perfil no topo do Roteiro para recalibrar na hora.',
   },
 ];
 
 const CORE_CAPABILITIES = [
   {
-    num: '01',
+    num: 'Etapa 1',
     title: 'Diagnóstico Comportamental ao Vivo',
     description:
       'Questionário objetivo de 6 sinais observáveis com mapeamento instantâneo no quadrante comportamental, leitura de eixos e detecção transparente de empates.',
     span: 'lg:col-span-7',
   },
   {
-    num: '02',
+    num: 'Etapa 2',
     title: 'Guia de Perfis e Condução',
     description:
       'Estude motivadores, estilo de comunicação e o fluxo completo de descoberta com variações de perguntas prontas para cada perfil.',
     span: 'lg:col-span-5',
   },
   {
-    num: '03',
+    num: 'Etapa 3',
     title: 'Matriz Comparativa por Etapa',
     description:
       'Compare lado a lado onde concentrar energia em Situação, Problema, Implicação e Solução conforme o perfil do decisor e quais erros evitar em cada fase.',
     span: 'lg:col-span-5',
   },
   {
-    num: '04',
+    num: 'Etapa 4',
     title: 'Roteiro de Reunião com Dicas Inteligentes e PDF',
     description:
       'Monte roteiros por cliente salvos na nuvem, consulte trocas práticas de linguagem em cada etapa, registre perguntas e respostas ao vivo e exporte em A4.',
@@ -130,10 +165,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
               Para que serve
             </a>
             <a
-              href="#como-diagnosticar"
+              href="#passo-a-passo"
               className="py-1 text-sm font-medium text-[#525866] transition-colors hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white whitespace-nowrap shrink-0"
             >
-              Como diagnosticar
+              Passo a passo
             </a>
             <a
               href="#recursos"
@@ -223,10 +258,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   </button>
                 )}
                 <a
-                  href="#como-diagnosticar"
+                  href="#passo-a-passo"
                   className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-medium text-[#525866] underline decoration-[#94A3B8]/60 underline-offset-4 transition-colors hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white whitespace-nowrap"
                 >
-                  Como funciona o diagnóstico
+                  Ver passo a passo de uso
                   <ArrowDown className="h-3.5 w-3.5" />
                 </a>
               </div>
@@ -368,33 +403,38 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </div>
         </section>
 
-        {/* Section 2: Como usar o Diagnóstico na prática */}
+        {/* Section 2: Passo a passo completo para uma análise assertiva */}
         <section
-          id="como-diagnosticar"
+          id="passo-a-passo"
           className="scroll-mt-24 border-t border-[#E4E6EC] py-14 dark:border-[#20242E]"
         >
-          <div className="max-w-2xl space-y-2">
+          <div className="max-w-3xl space-y-2">
             <p className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
-              Como usar o diagnóstico
+              Passo a passo · Na mesma ordem do menu
             </p>
             <h2 className="text-2xl font-semibold tracking-tight text-[#111318] dark:text-[#F1F5F9] sm:text-3xl [text-wrap:balance]">
-              Um processo de 3 passos para mapear o cliente sem achismo.
+              Como usar o aplicativo em 4 etapas para uma análise assertiva.
             </h2>
             <p className="text-[15px] leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
-              Você pode fazer o diagnóstico antes da reunião (analisando e-mails, áudios e interações prévias) ou nos primeiros minutos da conversa.
+              O menu do aplicativo segue a ordem exata da sua preparação comercial: comece pelo Diagnóstico antes ou no início da chamada e avance até o Roteiro pronto para conduzir ao vivo.
             </p>
           </div>
 
-          <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-3">
-            {DIAGNOSTIC_WORKFLOW.map((step) => (
+          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
+            {STEP_BY_STEP_WORKFLOW.map((step) => (
               <article
                 key={step.num}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E4E6EC] bg-white p-6 dark:border-[#242933] dark:bg-[#15181E]"
               >
                 <div className="space-y-3">
-                  <span className="font-mono text-xs font-semibold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
-                    {step.num}.
-                  </span>
+                  <div className="flex items-center justify-between gap-2 font-mono text-xs">
+                    <span className="font-semibold tabular-nums text-[#111318] dark:text-[#F1F5F9]">
+                      Passo {step.num}
+                    </span>
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">
+                      Aba: {step.tab}
+                    </span>
+                  </div>
                   <h3 className="text-lg font-semibold text-[#111318] dark:text-[#F1F5F9]">
                     {step.title}
                   </h3>
@@ -428,6 +468,33 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </p>
             </div>
           </div>
+
+          {/* 4 Golden Rules for Higher Accuracy */}
+          <div className="mt-6 rounded-2xl border border-[#E4E6EC] bg-white p-6 dark:border-[#242933] dark:bg-[#15181E]">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-base font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                4 regras de ouro para acertar a leitura do cliente
+              </h3>
+              <span className="font-mono text-xs text-[#64748B] dark:text-[#94A3B8]">
+                Boas práticas de campo
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {ACCURACY_GOLDEN_RULES.map((rule) => (
+                <div key={rule.num} className="space-y-1.5">
+                  <div className="font-mono text-xs font-semibold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                    {rule.num}.
+                  </div>
+                  <div className="text-sm font-semibold text-[#111318] dark:text-[#F1F5F9]">
+                    {rule.title}
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                    {rule.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
 
         {/* Section 3: Asymmetric Bento of Included Modules */}
@@ -451,7 +518,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 className={`rounded-2xl border border-[#E4E6EC] bg-white p-6 dark:border-[#242933] dark:bg-[#15181E] ${cap.span}`}
               >
                 <div className="font-mono text-xs tabular-nums text-[#64748B] dark:text-[#94A3B8]">
-                  {cap.num}.
+                  {cap.num}
                 </div>
                 <h3 className="mt-2 text-lg font-semibold text-[#111318] dark:text-[#F1F5F9]">
                   {cap.title}
